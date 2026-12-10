@@ -152,3 +152,18 @@ def test_dashboard_switch():
     r = post({"mode": "live", "confirm": "ARM LIVE TRADING"})
     assert r["ok"] and "REAL MONEY" in r["message"] and wait_restart(w) and db.get_setting("mode_switch") == "live"
     assert json.loads(_http(app, "GET", "/api/state")[2])["system"]["switching"] == "live"
+
+
+@pytest.mark.parametrize("value, says", [
+    ("0x" + "ab" * 20, "Ethereum"), ("apple banana cherry dog eagle frog grape horse igloo jelly kite lemon", "recovery phrase"),
+    ("<paste the key>", "placeholder"), ("abc!def", "not a Solana private key"), ("abc", "wrong length"),
+])
+def test_a_wrong_wallet_key_is_explained_without_showing_it(value, says):
+    w, e, db = boot(secrets=ready_secrets(wallet_private_key=value))
+    said = e.on_command("/live")
+    assert says in said and value not in said and e.mode == "paper"
+
+
+def test_a_key_pasted_with_quotes_or_spaces_still_works():
+    w, e, db = boot(secrets=ready_secrets(wallet_private_key=f'  "{KEY}"  '))
+    assert e.live_ready()["ok"] and e.live_ready()["wallet"] == boot()[1].live_ready()["wallet"]

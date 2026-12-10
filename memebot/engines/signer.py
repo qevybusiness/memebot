@@ -54,12 +54,23 @@ class SignerError(Exception):
 class Wallet:
     def __init__(self, secret: str):
         """Accepts a base58 secret key (Phantom export) or a JSON byte array (Solana CLI keyfile)."""
+        secret = secret.strip().strip("\"'").strip()
+        # Say what is wrong in plain words (never echo the value itself).
+        if secret.lower().startswith("0x"):
+            raise SignerError("WALLET_PRIVATE_KEY starts with 0x, so it is an Ethereum address or key, not a Solana one. "
+                              "In Phantom choose Show Private Key and then pick Solana")
+        if len(secret.split()) >= 12:
+            raise SignerError("WALLET_PRIVATE_KEY looks like a recovery phrase (words). The bot needs the private key instead: "
+                              "one long string with no spaces. Never put the recovery phrase on a server")
+        if "<" in secret or ">" in secret or "paste" in secret.lower():
+            raise SignerError("WALLET_PRIVATE_KEY still holds the placeholder text. Replace it with the Solana private key itself")
         try:
-            raw = bytes(json.loads(secret)) if secret.strip().startswith("[") else b58decode(secret.strip())
+            raw = bytes(json.loads(secret)) if secret.startswith("[") else b58decode(secret)
         except Exception:
-            raise SignerError("WALLET_PRIVATE_KEY is not valid base58 or a JSON byte array") from None
+            raise SignerError("WALLET_PRIVATE_KEY is not a Solana private key (it has characters a key never has). "
+                              "It should be one long string of letters and numbers, about 88 characters, from Phantom's Show Private Key > Solana") from None
         if len(raw) not in (32, 64):
-            raise SignerError("WALLET_PRIVATE_KEY has the wrong length")
+            raise SignerError(f"WALLET_PRIVATE_KEY has the wrong length ({len(secret)} characters; a Solana private key from Phantom is about 88)")
         self._key = Ed25519PrivateKey.from_private_bytes(raw[:32])
         from cryptography.hazmat.primitives import serialization as ser
         self._pub = self._key.public_key().public_bytes(ser.Encoding.Raw, ser.PublicFormat.Raw)
