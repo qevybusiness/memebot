@@ -211,7 +211,8 @@ def create_app(engine: Engine) -> Starlette:
                         "pnl_pct": (value / cost_left - 1) * 100 if cost_left else 0, "stop_price": p["stop_price"],
                         "stop_pct": (p["stop_price"] / p["entry_price_sol"] - 1) * 100, "trail": bool(p["trail_active"]),
                         "tp": [{"gain_pct": t["gain_pct"], "fraction": t["fraction"], "done": t.get("done")} for t in p["tp"]],
-                        "opened_at": p["opened_at"], "eval_id": p["evaluation_id"], "realised_sol": p["realised_pnl_sol"]})
+                        "opened_at": p["opened_at"], "eval_id": p["evaluation_id"], "realised_sol": p["realised_pnl_sol"],
+                        "mc_buy": engine.mc_at(p["mint"], p["entry_price_sol"]), "mc_now": engine.mc_at(p["mint"], p["last_price_sol"])})
         return out
 
     async def state(req: Request) -> Response:

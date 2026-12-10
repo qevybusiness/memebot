@@ -8,7 +8,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any, Sequence
 
-from .cards import hold, pct, usd
+from .cards import hold, mc, mc_move, pct, usd
 
 HELP = ("<b>Use the buttons at the bottom of this chat</b>\n"
         "📊 <b>Status</b>  how the bot is doing right now, with a chart\n"
@@ -74,10 +74,16 @@ def alert(level: str, msg: str) -> str:
     return f"{icon} {esc(msg)}"
 
 
+def _mc_line(start: float | None, end: float | None = None, note: str = "") -> list[str]:
+    """['📊 MC: $1.20M'] or ['📊 MC: $1.20M → $1.65M (bought → sold)'], or [] when it is not known."""
+    t = mc_move(start, end) if end is not None else mc(start)
+    return [f"📊 MC: <b>{t}</b>" + (f" <i>({note})</i>" if note and "→" in t else "")] if t else []
+
+
 def bought(*, symbol: str, spent_sol: float, spent_usd: float | None, score: float, stop_pct: float,
-           targets: Sequence[float], reasons: Sequence[str], practice: bool) -> str:
+           targets: Sequence[float], reasons: Sequence[str], practice: bool, mc_usd: float | None = None) -> str:
     lines = [f"🟢 <b>BOUGHT ${esc(symbol)}</b>", mode_line(practice), "",
-             f"💰 Spent: <b>{spent_sol:.3f} SOL</b>{_usd(spent_usd)}",
+             f"💰 Spent: <b>{spent_sol:.3f} SOL</b>{_usd(spent_usd)}", *_mc_line(mc_usd),
              f"⭐ Score: <b>{score:.0f}</b> / 100",
              f"🛡 Loss limit: sells by itself if the price drops <b>{stop_pct:.0f}%</b>"]
     if targets:
@@ -88,22 +94,24 @@ def bought(*, symbol: str, spent_sol: float, spent_usd: float | None, score: flo
 
 
 def sold(*, symbol: str, pnl_sol: float, pnl_pct: float, pnl_usd: float | None, held_s: float | None, reason: str,
-         balance_sol: float, practice: bool) -> str:
+         balance_sol: float, practice: bool, mc_buy: float | None = None, mc_sell: float | None = None) -> str:
     win = pnl_sol > 0
     head = f"{'🚀' if pnl_pct >= 25 else '✅' if win else '🔻'} <b>SOLD ${esc(symbol)}  {pct(pnl_pct)}</b>"
     return "\n".join([head, mode_line(practice), "",
                       f"{'💵' if win else '💸'} {'Profit' if win else 'Loss'}: <b>{pnl_sol:+.4f} SOL</b>{_usd(pnl_usd, True)}",
+                      *_mc_line(mc_buy, mc_sell or 0, "bought → sold"),
                       f"⏱ Held for: {hold(held_s)}", f"📝 Why it sold: {esc(reason)}", "",
                       f"💼 Total value now: <b>{balance_sol:.3f} SOL</b>"])
 
 
 def sold_part(*, symbol: str, got_sol: float, pnl_sol: float, pnl_pct: float | None, pnl_usd: float | None, reason: str,
-              practice: bool) -> str:
+              practice: bool, mc_buy: float | None = None, mc_sell: float | None = None) -> str:
     win = pnl_sol > 0
     head = f"🎯 <b>TOOK PROFIT on ${esc(symbol)}</b>" if win else f"✂️ <b>SOLD PART of ${esc(symbol)}</b>"
     res = f"<b>{pnl_sol:+.4f} SOL</b>" + (f" ({pct(pnl_pct)})" if pnl_pct is not None else "") + _usd(pnl_usd, True)
     return "\n".join([head, mode_line(practice), "", f"💰 Sold for: <b>{got_sol:.3f} SOL</b>",
-                      f"{'💵' if win else '💸'} On this part: {res}", f"📝 Why: {esc(reason)}", "",
+                      f"{'💵' if win else '💸'} On this part: {res}", *_mc_line(mc_buy, mc_sell or 0, "bought → sold"),
+                      f"📝 Why: {esc(reason)}", "",
                       "The rest is still held and protected by its loss limit."])
 
 
@@ -154,4 +162,7 @@ def holding(rows: Sequence[dict[str, Any]], practice: bool) -> str:
     for r in rows:
         out.append(f"{'🟢' if r['pnl_sol'] > 0 else '🔴' if r['pnl_sol'] < 0 else '⚪'} <b>${esc(r['symbol'])}</b>  {pct(r['pnl_pct'])}  "
                    f"({r['pnl_sol']:+.4f} SOL)  ·  in {r['size_sol']:.3f} SOL  ·  {hold(r['held_s'])}")
+        t = mc_move(r.get("mc_buy"), r.get("mc_now"))
+        if t:
+            out.append(f"      MC: {t}" + (" <i>(bought → now)</i>" if "→" in t else ""))
     return "\n".join(out)

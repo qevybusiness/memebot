@@ -830,3 +830,18 @@ def test_a_buy_that_was_held_back_says_so_and_gives_the_reason():
     row = next(r for r in json.loads(_http(create_app(e), "GET", "/api/state")[2])["scanner"] if r["mint"] == t.mint)
     assert row["outcome"] == "held" and "stopped" in row["outcome_text"]
 
+
+# ----------------------------------------------------------------------------- market cap ("MC") on messages
+def test_market_cap_is_shown_on_buy_sell_and_held_coin_messages():
+    from memebot import cards, messages
+    assert [cards.mc(v) for v in (None, 0, 950, 45_300, 1_250_000, 2_100_000_000)] == ["", "", "$950", "$45.3K", "$1.25M", "$2.10B"]
+    kw = dict(symbol="X", spent_sol=0.2, spent_usd=None, score=85, stop_pct=12, targets=[30], reasons=[], practice=True)
+    assert "MC: <b>$1.25M</b>" in messages.bought(mc_usd=1_250_000, **kw) and "MC" not in messages.bought(**kw)
+    m = messages.sold(symbol="X", pnl_sol=0.1, pnl_pct=30, pnl_usd=None, held_s=60, reason="r", balance_sol=10, practice=True,
+                      mc_buy=1_000_000, mc_sell=1_300_000)
+    assert "MC: <b>$1.00M → $1.30M</b>" in m
+    w, t, e = _entered()
+    pos = e.portfolio.open_positions()[0]
+    assert e.mc_at(t.mint, pos["entry_price_sol"]) > 0
+    assert "MC: $" in e.on_command("/holding")
+    assert json.loads(_http(create_app(e), "GET", "/api/state")[2])["positions"][0]["mc_buy"] > 0

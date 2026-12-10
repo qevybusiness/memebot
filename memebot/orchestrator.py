@@ -181,6 +181,15 @@ class Engine:
     def _picture(self, fn: Any, **kw: Any) -> bytes | None:
         return cards.safe(fn, **kw) if self.notifier.enabled and cards.available() else None
 
+    def mc_at(self, mint: str, price_sol: float | None) -> float | None:
+        """The coin's market cap in dollars when its price was price_sol, worked out from the newest
+        recorded reading (market cap moves in step with price, because the number of coins is fixed)."""
+        if not price_sol:
+            return None
+        r = self.db.one("SELECT COALESCE(NULLIF(market_cap, 0), fdv) mc, price_sol p FROM snapshots WHERE mint=? AND price_sol>0 "
+                        "AND COALESCE(NULLIF(market_cap, 0), fdv)>0 ORDER BY ts DESC LIMIT 1", (mint,))
+        return r["mc"] * price_sol / r["p"] if r else None
+
     def live_armed(self) -> bool:
         return self.mode != "live" or bool(self.db.get_setting("live_armed", False))
 
@@ -484,7 +493,8 @@ class Engine:
         self._outcome(eid, "bought", f"Bought with {fill.sol_amount:.3f} SOL")
         targets = [t["gain_pct"] for t in p.get("tps") or [] if t.get("gain_pct") is not None]
         facts = dict(symbol=sym, spent_sol=fill.sol_amount, spent_usd=self._usd(fill.sol_amount), score=p.get("score", 0),
-                     stop_pct=p["stop_pct"], targets=targets, practice=self.practice)
+                     stop_pct=p["stop_pct"], targets=targets, practice=self.practice,
+                     mc_usd=(snap.market_cap or snap.fdv or 0) * fill.price_sol / snap.price_sol or None)
         chart = self.gecko.cached_closes(snap.pair_address) if getattr(snap, "pair_address", None) else []
         self.alert("trade", "buy", f"BOUGHT {sym}{' (practice)' if self.practice else ''}: spent {fill.sol_amount:.3f} SOL. Score {p.get('score', 0):.0f}. "
                                    f"Will sell automatically if it drops {p['stop_pct']:.0f}%.",
@@ -530,25 +540,26 @@ class Engine:
         sym, now = pos["symbol"], time.time()
         prices = self._recorded_prices(pos["mint"], pos["opened_at"]) if self.notifier.enabled else []
         prices = [pos["entry_price_sol"]] + prices + [fill.price_sol]
+        mcs = dict(mc_buy=self.mc_at(pos["mint"], pos["entry_price_sol"]), mc_sell=self.mc_at(pos["mint"], fill.price_sol))
         if closed:
             row = self.db.one("SELECT realised_pnl_sol, cost_sol, proceeds_sol FROM positions WHERE id=?", (pos["id"],))
             self.risk.on_close(row["realised_pnl_sol"])
             res, pct = row["realised_pnl_sol"], row["realised_pnl_sol"] / row["cost_sol"] * 100
             self.alert("trade", "sell", f"SOLD ALL {sym}: result {res:+.4f} SOL ({pct:+.1f}%) - {action.reason}",
                        rich=messages.sold(symbol=sym, pnl_sol=res, pnl_pct=pct, pnl_usd=self._usd(res), held_s=now - pos["opened_at"],
-                                          reason=action.reason, balance_sol=self.portfolio.equity(), practice=self.practice),
+                                          reason=action.reason, balance_sol=self.portfolio.equity(), practice=self.practice, **mcs),
                        photo=self._picture(cards.sell_card, symbol=sym, prices=prices, entry_price=pos["entry_price_sol"], pnl_sol=res,
                                            pnl_pct=pct, pnl_usd=self._usd(res), cost_sol=row["cost_sol"], back_sol=row["proceeds_sol"],
-                                           held_s=now - pos["opened_at"], practice=self.practice))
+                                           held_s=now - pos["opened_at"], practice=self.practice, **mcs))
         else:
             cost_share = fill.sol_amount - fill.fee_sol - pnl
             pct = pnl / cost_share * 100 if cost_share > 0 else None
             self.alert("trade", "sell", f"SOLD part of {sym}: {fill.sol_amount:.3f} SOL ({pnl:+.4f} SOL) - {action.reason}",
                        rich=messages.sold_part(symbol=sym, got_sol=fill.sol_amount, pnl_sol=pnl, pnl_pct=pct, pnl_usd=self._usd(pnl),
-                                               reason=action.reason, practice=self.practice),
+                                               reason=action.reason, practice=self.practice, **mcs),
                        photo=self._picture(cards.sell_card, symbol=sym, prices=prices, entry_price=pos["entry_price_sol"], pnl_sol=pnl,
                                            pnl_pct=pct or 0.0, pnl_usd=self._usd(pnl), cost_sol=max(cost_share, 0.0),
-                                           back_sol=fill.sol_amount, held_s=now - pos["opened_at"], practice=self.practice, partial=True))
+                                           back_sol=fill.sol_amount, held_s=now - pos["opened_at"], practice=self.practice, partial=True, **mcs))
         return True
 
     def _fallback_price(self, pos: dict[str, Any]) -> float | None:
@@ -850,7 +861,8 @@ class Engine:
                 cost = p["cost_sol"] * p["tokens_remaining_raw"] / p["tokens_raw"]
                 value = p["tokens_remaining_raw"] / 10 ** p["decimals"] * (p["last_price_sol"] or 0)
                 rows.append({"symbol": p["symbol"], "size_sol": cost, "pnl_sol": value - cost,
-                             "pnl_pct": (value / cost - 1) * 100 if cost else None, "held_s": now - p["opened_at"]})
+                             "pnl_pct": (value / cost - 1) * 100 if cost else None, "held_s": now - p["opened_at"],
+                             "mc_buy": self.mc_at(p["mint"], p["entry_price_sol"]), "mc_now": self.mc_at(p["mint"], p["last_price_sol"])})
             return messages.holding(rows, self.practice)
         return None
 

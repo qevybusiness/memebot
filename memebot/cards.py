@@ -161,6 +161,21 @@ def usd(v: float | None, sign: bool = False) -> str:
     return ("+" if v > 0 else "-" if v < 0 else "") + s if sign else ("-" + s if v < 0 else s)
 
 
+def mc(v: float | None) -> str:
+    """A coin's market cap in short form: $950, $45.3K, $1.25M, $2.10B. '' when unknown."""
+    if not v or v <= 0:
+        return ""
+    for size, unit, d in ((1e9, "B", 2), (1e6, "M", 2), (1e3, "K", 1)):
+        if v >= size:
+            return f"${v / size:.{d}f}{unit}"
+    return f"${v:.0f}"
+
+
+def mc_move(start: float | None, end: float | None) -> str:
+    a, b = mc(start), mc(end)
+    return f"{a} → {b}" if a and b else a or b
+
+
 def hold(seconds: float | None) -> str:
     if seconds is None:
         return "n/a"
@@ -178,7 +193,7 @@ def _tone(v: float) -> tuple:
 
 # ----------------------------------------------------------------------------- the cards
 def buy_card(*, symbol: str, prices: Sequence[float], spent_sol: float, spent_usd: float | None, score: float,
-             stop_pct: float, targets: Sequence[float], practice: bool) -> bytes:
+             stop_pct: float, targets: Sequence[float], practice: bool, mc_usd: float | None = None) -> bytes:
     p = [v for v in prices if v]
     return render(
         title=f"Bought ${symbol}", subtitle="Price before the bot bought", tag="PRACTICE" if practice else "",
@@ -186,12 +201,12 @@ def buy_card(*, symbol: str, prices: Sequence[float], spent_sol: float, spent_us
         ylabel=_move_label(p[0]) if len(p) >= 2 else None, hline=(p[-1], "bought here") if len(p) >= 2 else None,
         stats=[("Score", f"{score:.0f} / 100", None), ("Loss limit", f"-{stop_pct:.0f}%", BAD),
                ("First profit target", f"+{targets[0]:.0f}%" if targets else "n/a", GOOD),
-               ("Spent", usd(spent_usd) or sol(spent_sol), None)])
+               ("MC", mc(mc_usd), None) if mc(mc_usd) else ("Spent", usd(spent_usd) or sol(spent_sol), None)])
 
 
 def sell_card(*, symbol: str, prices: Sequence[float], entry_price: float, pnl_sol: float, pnl_pct: float,
               pnl_usd: float | None, cost_sol: float, back_sol: float, held_s: float | None, practice: bool,
-              partial: bool = False) -> bytes:
+              partial: bool = False, mc_buy: float | None = None, mc_sell: float | None = None) -> bytes:
     p = [v for v in prices if v]
     tone = _tone(pnl_sol)
     return render(
@@ -201,7 +216,8 @@ def sell_card(*, symbol: str, prices: Sequence[float], entry_price: float, pnl_s
         series=p, color=tone if tone != DIM else LIME, avatar=symbol,
         ylabel=(lambda v: f"{(v / entry_price - 1) * 100:+.0f}%") if entry_price and len(p) >= 2 else None,
         hline=(entry_price, "bought here") if entry_price and len(p) >= 2 else None,
-        stats=[("Result", "Profit" if pnl_sol > 0 else "Loss" if pnl_sol < 0 else "Even", tone), ("Put in", sol(cost_sol), None),
+        stats=[("MC when sold", mc(mc_sell), None) if mc(mc_sell)
+               else ("Result", "Profit" if pnl_sol > 0 else "Loss" if pnl_sol < 0 else "Even", tone), ("Put in", sol(cost_sol), None),
                ("Got back", sol(back_sol), None), ("Held for", hold(held_s), None)])
 
 
