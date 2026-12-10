@@ -19,6 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 from .engines.backtest import run_backtest
+from .notify import plain
 from .orchestrator import Engine
 
 STATIC = Path(__file__).parent / "static"
@@ -272,6 +273,12 @@ def create_app(engine: Engine) -> Starlette:
             from .models import ExitAction
             ok = engine.sell(pos, ExitAction(1.0, "Closed manually from dashboard", "manual"), pos["last_price_sol"] or 0.0)
             return JSONResponse({"ok": ok, "message": "Closed" if ok else "Sell did not fill; it will not retry automatically"})
+        if action == "set_mode":
+            target = str(body.get("mode") or "")
+            if target == "live" and body.get("confirm") != "ARM LIVE TRADING":
+                return JSONResponse({"ok": False, "message": "Type ARM LIVE TRADING exactly to confirm."})
+            ok, message = engine.switch_mode(target, "the dashboard")
+            return JSONResponse({"ok": ok, "message": plain(message)})
         if action == "arm_live":
             if engine.mode != "live":
                 return JSONResponse({"ok": False, "message": "The bot is not running in live mode."})

@@ -1,7 +1,7 @@
 """Telegram alerts and controls. Optional: without a bot token everything here quietly does nothing.
 
 Messages use Telegram's HTML formatting and can carry a picture (a chart card).
-Commands (only from your own chat id):  /status  /trades  /holding  /dashboard  /stop  /resume  /version  /help
+Commands (only from your own chat id):  /status  /trades  /holding  /dashboard  /live  /practice  /stop  /resume  /version  /help
 Trade approvals arrive with Approve / Reject buttons when manual_approval is on.
 """
 from __future__ import annotations
@@ -13,14 +13,14 @@ from .http import HttpClient, ProviderError
 
 # Buttons that sit at the bottom of the chat all the time. Pressing one sends its label as a normal
 # message, which is turned back into the matching command.
-KEYBOARD = [["📊 Status", "🧾 Trades"], ["💼 Coins held", "🖥 Dashboard"], ["🛑 Stop buying", "▶️ Resume buying"], ["❓ Help"]]
-LABELS = {"📊 status": "/status", "🧾 trades": "/trades", "💼 coins held": "/holding", "❓ help": "/help", "🖥 dashboard": "/dashboard",
+KEYBOARD = [["📊 Status", "🧾 Trades"], ["💼 Coins held", "🖥 Dashboard"], ["🛑 Stop buying", "▶️ Resume buying"], ["🧪 Practice", "💵 Real money"], ["❓ Help"]]
+LABELS = {"📊 status": "/status", "🧾 trades": "/trades", "💼 coins held": "/holding", "❓ help": "/help", "🖥 dashboard": "/dashboard", "💵 real money": "/live", "🧪 practice": "/practice",
           "🛑 stop buying": "/stop", "▶️ resume buying": "/resume"}
 # Quick buttons under each message (read-only views; stopping is deliberately not one tap away here).
 QUICK = [[("📊 Status", "cmd:/status"), ("🧾 Trades", "cmd:/trades")], [("💼 Coins held", "cmd:/holding"), ("🖥 Dashboard", "cmd:/dashboard")], [("❓ Help", "cmd:/help")]]
 COMMANDS = [("status", "How the bot is doing right now"), ("trades", "Last finished trades and their profit"),
             ("holding", "Coins the bot holds at the moment"), ("dashboard", "Open the dashboard"), ("stop", "Stop the bot buying anything new"),
-            ("resume", "Let the bot buy again"), ("version", "Which version is running"), ("help", "Show the buttons and what I can do")]
+            ("resume", "Let the bot buy again"), ("version", "Which version is running"), ("live", "Switch to real money (asks you to confirm)"), ("practice", "Switch back to pretend money"), ("help", "Show the buttons and what I can do")]
 MENU_COMMANDS = ("/start", "/help", "/menu")
 PhotoSender = Callable[[str, dict[str, Any], bytes], bool]
 _TAGS = re.compile(r"</?(?:b|i|u|s|code|pre|a)(?:\s[^>]*)?>")
@@ -109,7 +109,7 @@ class Notifier:
 
     def _reply(self, reply: Any, keyboard: bool = False) -> None:
         if isinstance(reply, dict):
-            self.send(reply["text"], link=reply.get("link"), keyboard=keyboard and not reply.get("link"))
+            self.send(reply["text"], buttons=reply.get("buttons"), link=reply.get("link"))
         elif isinstance(reply, tuple):
             self.send(reply[0], photo=reply[1], keyboard=keyboard)
         elif reply:

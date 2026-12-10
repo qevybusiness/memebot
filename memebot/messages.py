@@ -17,8 +17,9 @@ HELP = ("<b>Use the buttons at the bottom of this chat</b>\n"
         "🛑 <b>Stop buying</b>  stop the bot buying anything new\n"
         "▶️ <b>Resume buying</b>  let it buy again\n"
         "🖥 <b>Dashboard</b>  a button that opens the full dashboard\n"
+        "💵 <b>Real money</b> / 🧪 <b>Practice</b>  switch between real and pretend money (real money asks you to confirm)\n"
         "❓ <b>Help</b>  show this list and bring the buttons back\n\n"
-        "<i>You can also type /status, /trades, /holding, /dashboard, /stop, /resume, /version or /help.</i>")
+        "<i>You can also type /status, /trades, /holding, /dashboard, /live, /practice, /stop, /resume, /version or /help.</i>")
 
 
 def esc(s: Any) -> str:
@@ -36,6 +37,20 @@ def _usd(v: float | None, sign: bool = False) -> str:
 def started(practice: bool) -> str:
     return (f"🤖 <b>Memebot is online</b>\n{mode_line(practice)}\n\n"
             "I'll message you when I buy or sell, with a chart each time.\nSend /help to see what I can do.")
+
+
+def live_not_ready(missing: Sequence[str]) -> str:
+    return ("🔒 <b>Real money can't be switched on yet.</b>\nThese have to be set once, by you, in the .env file on the server:\n"
+            + "\n".join(f"• {esc(m)}" for m in missing) + "\n\nStill using pretend money.")
+
+
+def live_confirm(wallet: str, balance_sol: float | None, asks_first: bool) -> str:
+    bal = f"{balance_sol:.4f} SOL" if balance_sol is not None else "could not be read just now"
+    return ("⚠️ <b>Switch to REAL MONEY?</b>\n\n"
+            f"👛 Wallet: <code>{esc(wallet)}</code>\n💰 In it now: <b>{bal}</b>\n"
+            + ("✋ It will ask you before every buy.\n" if asks_first else "🤖 It will buy <b>by itself</b>, without asking you first.\n")
+            + "\nYou can lose everything in that wallet. The real-money code is new and has had little real use.\n"
+              "<i>This button works for 2 minutes.</i>")
 
 
 def dashboard(url: str) -> str:

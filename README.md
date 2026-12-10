@@ -99,11 +99,16 @@ Live trading sends real swaps from a real wallet. You can lose everything in tha
 
 It only switches on when **all** of these are true:
 
-1. `mode: live` in `config.yaml`
+1. Real-money mode is switched on: the switch on the dashboard's Health tab, `/live` in Telegram
+   (both ask you to confirm), or `mode: live` in `config.yaml`
 2. `LIVE_TRADING_CONFIRM=I_UNDERSTAND_I_CAN_LOSE_EVERYTHING` in `.env`
 3. `WALLET_PRIVATE_KEY` in `.env`
 4. `DASHBOARD_PASSWORD` in `.env`
-5. You type `ARM LIVE TRADING` on the dashboard after the bot starts
+5. You confirm: the switch does this for you; with `mode: live` in `config.yaml` you type
+   `ARM LIVE TRADING` on the dashboard after the bot starts
+
+Switch back any time with the dashboard switch or `/practice` in Telegram. The switch, once used, wins
+over `config.yaml`. The wallet key and the confirmation phrase must still be put in `.env` by hand.
 
 If any is missing the bot runs in paper mode and tells you why.
 

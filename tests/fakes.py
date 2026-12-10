@@ -228,11 +228,17 @@ def make_cfg(**overrides: Any) -> Cfg:
     return cfg
 
 
-def make_engine(world: World, cfg: Cfg | None = None, helius: bool = False, telegram: bool = False) -> Engine:
-    cfg = cfg or make_cfg()
+def blank_secrets() -> Secrets:
     secrets = Secrets()
     for k in list(secrets.__dict__):
         setattr(secrets, k, "")
+    return secrets
+
+
+def make_engine(world: World, cfg: Cfg | None = None, helius: bool = False, telegram: bool = False,
+                secrets: Secrets | None = None, db: Database | None = None) -> Engine:
+    cfg = cfg or make_cfg()
+    secrets = secrets or blank_secrets()
     providers = {
         "dex": DexScreener(world.client("dexscreener", "https://api.dexscreener.com"), world.client("dexscreener-meta", "https://api.dexscreener.com")),
         "gecko": GeckoTerminal(world.client("geckoterminal", "https://api.geckoterminal.com/api/v2"), cache_s=0, hour_cache_s=0, pools_cache_s=0),
@@ -240,9 +246,10 @@ def make_engine(world: World, cfg: Cfg | None = None, helius: bool = False, tele
         "rpc": SolanaRPC(client=world.client("solana-rpc", "https://rpc.solana.test")),
         "jupiter": Jupiter(client=world.client("jupiter", "https://api.jup.ag/swap/v2")),
         "launches": GraduationFeed(client=world.client("launches", "https://rpc.solana.test")),
+        "restart": lambda: world.calls.append("RESTART"),        # never really restart the test process
     }
     if helius:
         providers["helius"] = Helius("k", world.client("helius", "https://api.helius.xyz"))
     if telegram:
         providers["notifier"] = Notifier("tok", "42", world.client("telegram", "https://api.telegram.org/botX"))
-    return Engine(cfg, secrets, Database(":memory:"), providers)
+    return Engine(cfg, secrets, db or Database(":memory:"), providers)

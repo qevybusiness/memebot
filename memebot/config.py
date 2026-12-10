@@ -90,11 +90,12 @@ def load(path: str | os.PathLike | None = None, env_file: str | os.PathLike | No
     return cfg, Secrets()
 
 
-def live_allowed(cfg: Cfg, secrets: Secrets) -> tuple[bool, list[str]]:
-    """Live trading needs every one of these. Returns (ok, missing reasons)."""
+def live_allowed(cfg: Cfg, secrets: Secrets, requested: str | None = None) -> tuple[bool, list[str]]:
+    """Live trading needs every one of these. Returns (ok, missing reasons).
+    `requested` is the mode asked for (the switch on the dashboard / in Telegram, else config.yaml)."""
     missing = []
-    if cfg.mode != "live":
-        missing.append("config.yaml mode is not 'live'")
+    if (requested or cfg.mode) != "live":
+        missing.append("real-money mode has not been switched on")
     if secrets.live_confirm != LIVE_CONFIRM_PHRASE:
         missing.append(f"LIVE_TRADING_CONFIRM in .env is not '{LIVE_CONFIRM_PHRASE}'")
     if not secrets.wallet_private_key:

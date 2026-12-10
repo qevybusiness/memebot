@@ -21,7 +21,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from .config import Cfg, Secrets, live_allowed
+from .config import LIVE_CONFIRM_PHRASE, Cfg, Secrets, live_allowed
 from .db import Database
 from .engines import strategy
 from .engines.execution import LiveExecutor, PaperExecutor
@@ -51,6 +51,8 @@ SAMPLE_EVERY_S = 45          # how often the bot records a promising new coin's 
 NURSERY_NO_DATA_MIN = 30    # how long to keep asking for a new coin's price before giving up on it
 YOUNG_COIN_MIN = 540        # under 9 hours old: 600 one-minute candles already cover its whole life
 LAUNCH_POLL_S = 45           # default gap between blockchain checks for newly graduated coins (about 2 per minute appear)
+LIVE_CONFIRM_WINDOW_S = 120  # how long the Telegram "Yes, use real money" button stays valid
+MODE_RESTART_DELAY_S = 5     # pause before restarting into the other mode, so the reply gets out first
 UPDATE_CHECK_S = 600         # how often the bot looks for a newer version of itself
 SEARCH_INTERVAL_S = 15      # default gap between searches for new coins (scan.search_interval_s overrides)
 
@@ -93,9 +95,15 @@ class Engine:
         self._lookup_ip = p.get("ip_lookup") or _public_ip
 
         # ---- mode: live only when every safeguard is satisfied, otherwise paper ----
+        # What was asked for: the switch (dashboard / Telegram) if it has ever been used, else config.yaml.
+        switch = self.db.get_setting("mode_switch")
+        self.requested_mode = switch if switch in ("paper", "live") else cfg.mode
+        self._restart = p.get("restart") or Updater.restart
+        self._live_asked = 0.0
+        self._switching: str | None = None
         self.mode, self.wallet, self.mode_notes = "paper", None, []
-        if cfg.mode == "live":
-            ok, missing = live_allowed(cfg, secrets)
+        if self.requested_mode == "live":
+            ok, missing = live_allowed(cfg, secrets, "live")
             if ok:
                 try:
                     self.wallet = Wallet(secrets.wallet_private_key)
@@ -789,6 +797,21 @@ class Engine:
             return text, self._picture(cards.equity_card, title="Memebot status", subtitle="Total value, last 24 hours",
                                        equity=self._equity_series(24), total_sol=rs["equity"], total_usd=self._usd(rs["equity"]),
                                        change_pct=rs["day_pct"], practice=self.practice, stats=self._card_stats(st, rs))
+        if cmd == "/live":
+            if self.mode == "live":
+                return "💵 The bot is already using <b>real money</b>. Send /practice to go back to pretend money."
+            ready = self.live_ready()
+            if not ready["ok"]:
+                return messages.live_not_ready(ready["missing"])
+            self._live_asked = time.time()
+            try:
+                balance = self.rpc.sol_balance(ready["wallet"])
+            except Exception:          # the balance is only shown for information: never block on it
+                balance = None
+            return {"text": messages.live_confirm(ready["wallet"], balance, bool(self.cfg.strategy.manual_approval)),
+                    "buttons": [("💵 Yes, use real money", "golive:yes"), ("Cancel", "golive:no")]}
+        if cmd == "/practice":
+            return self.switch_mode("paper", "Telegram")[1]
         if cmd == "/dashboard":
             url = self.dashboard_url()
             if not url:
@@ -814,9 +837,71 @@ class Engine:
         kind, _, ident = data.partition(":")
         if kind in ("approve", "reject") and ident.isdigit():
             return self.decide_approval(int(ident), kind == "approve")
+        if kind == "golive":
+            if ident != "yes":
+                self._live_asked = 0.0
+                return "Cancelled. Still using pretend money."
+            if self._switching:
+                return "⏳ Already switching. The bot will be back in under a minute."
+            if self.mode != "live" and time.time() - self._live_asked > LIVE_CONFIRM_WINDOW_S:
+                return "That button has expired. Send /live again if you still want real money."
+            self._live_asked = 0.0
+            return self.switch_mode("live", "Telegram")[1]
         if kind == "cmd" and ident in ("/status", "/trades", "/holding", "/help", "/dashboard"):     # quick-view buttons only
             return self.on_command(ident)
         return None
+
+    # ------------------------------------------------------------------ practice <-> real money switch
+    def live_ready(self) -> dict[str, Any]:
+        """Is everything in place for real money? The wallet key and the written confirmation still
+        have to be put in .env by hand, once: the switch can never work without them."""
+        s, missing, wallet = self.secrets, [], None
+        if not s.wallet_private_key:
+            missing.append("WALLET_PRIVATE_KEY is empty in .env (the private key of the bot's own wallet)")
+        else:
+            try:
+                wallet = self.wallet.address if self.wallet else Wallet(s.wallet_private_key).address
+            except SignerError as e:
+                missing.append(str(e))
+        if s.live_confirm != LIVE_CONFIRM_PHRASE:
+            missing.append(f"LIVE_TRADING_CONFIRM in .env must be {LIVE_CONFIRM_PHRASE}")
+        if not s.dashboard_password:
+            missing.append("DASHBOARD_PASSWORD is empty in .env")
+        return {"ok": not missing, "missing": missing, "wallet": wallet}
+
+    def switch_mode(self, target: str, source: str) -> tuple[bool, str]:
+        """Switch between practice and real money. The bot restarts itself into the other mode a few
+        seconds later. Safe to call twice (a repeated button press changes nothing)."""
+        if target not in ("paper", "live"):
+            return False, "Unknown mode."
+        if self._switching:
+            return True, "⏳ Already switching. The bot will be back in under a minute."
+        if target == self.mode and target == self.requested_mode:
+            return True, ("💵 Already using <b>real money</b>." if target == "live" else "🧪 Already in <b>practice mode</b> (pretend money).")
+        if target == "live":
+            ready = self.live_ready()
+            if not ready["ok"]:
+                return False, messages.live_not_ready(ready["missing"])
+        self.db.set_setting("mode_switch", target)
+        self.db.set_setting("live_armed", target == "live")      # confirming the switch IS the arming step
+        self.requested_mode, self._switching = target, target
+        if target == "live":
+            self.db.alert("critical", "mode", f"REAL-MONEY mode switched on from {source}. The bot is restarting and can then spend real money.")
+            text = ("💵 <b>Switching to REAL MONEY.</b>\nThe bot restarts and is back in under a minute. "
+                    "Practice trades are kept and paused.\n\nSend /practice to go back, or /stop to block all buying.")
+        else:
+            self.db.alert("warning", "mode", f"Practice mode switched on from {source}. The bot is restarting with pretend money.")
+            held = len(self.portfolio.open_positions()) if self.mode == "live" else 0
+            text = ("🧪 <b>Switching to practice mode.</b>\nThe bot restarts and is back in under a minute. It will not spend real money."
+                    + (f"\n\n⚠️ It still holds {held} real coin(s). In practice mode it does NOT watch or sell them: "
+                       f"sell them yourself in your wallet, or switch back to real money." if held else ""))
+        threading.Thread(target=self._restart_soon, name="mode-switch", daemon=True).start()
+        return True, text
+
+    def _restart_soon(self) -> None:
+        time.sleep(MODE_RESTART_DELAY_S if self._restart is Updater.restart else 0)
+        self._quiesce()
+        self._restart()
 
     # ------------------------------------------------------------------ dashboard link
     def dashboard_url(self) -> str | None:
@@ -912,7 +997,7 @@ class Engine:
         if self.notifier.enabled:
             clients.append(self.notifier.http)
         now, u = time.time(), self.updater
-        return {"mode": self.mode, "requested_mode": self.cfg.mode, "mode_notes": self.mode_notes, "live_armed": self.live_armed(),
+        return {"mode": self.mode, "requested_mode": self.requested_mode, "live_ready": self.live_ready(), "switching": self._switching, "mode_notes": self.mode_notes, "live_armed": self.live_armed(),
                 "wallet": self.wallet.address if self.wallet else None, "killed": self.risk.killed,
                 "kill_reason": (self.db.get_setting("kill_switch") or {}).get("reason", ""),
                 "providers": [dict(c.status) for c in clients],
