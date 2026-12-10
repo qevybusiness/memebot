@@ -519,6 +519,9 @@ let sysExtra="";
 const PROV={"dexscreener":"Prices (DexScreener)","dexscreener-meta":"New listings (DexScreener)","geckoterminal":"New coins + price history (GeckoTerminal)","launches":"New coin launches (Solana blockchain)","rugcheck":"Scam reports (RugCheck)","solana-rpc":"Solana blockchain","jupiter":"Buy/sell prices (Jupiter)","helius":"Trader history (Helius)","x-api":"Social media (X)","telegram":"Telegram"},
  LOOP={scanner:"Searching for coins",analyser:"Checking coins closely",monitor:"Watching coins it holds",tracker:"Recording prices",telegram:"Telegram messages",updater:"Looking for updates"},
  ERR={"HTTP 429":"It asked us to slow down (too many requests). This is common on shared hosting and is not a fault. The bot keeps searching, tries this feed again every 30 seconds, and builds charts from its own recorded prices in the meantime."};
+function styleBox(sy){const st=sy.style;if(!st)return"";
+  if(st.changing)return`<h3 style="margin-top:18px">Trading style</h3><p class="note">Changing style. The bot is restarting: this page comes back in under a minute.</p>`;
+  return`<h3 style="margin-top:18px">Trading style</h3><div class="row"><span class="n">Now</span><small>${esc(st.icon)} ${esc(st.label)}</small></div><p class="note">${esc(st.blurb)}</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${st.all.map(a=>`<button class="btn sm${a.name===st.name?" on":""}" data-style="${esc(a.name)}" title="${esc(a.blurb)}"${a.name===st.name?" disabled":""}>${esc(a.icon)} ${esc(a.label)}</button>`).join("")}</div><p class="note">Every style keeps the same scam checks and loss limits. More trades does not mean more profit.</p>`}
 function modeBox(sy){const r=sy.live_ready||{missing:[]},live=sy.mode==="live";
   if(sy.switching)return`<h3 style="margin-top:18px">Practice or real money</h3><p class="note">Switching to ${sy.switching==="live"?"real money":"practice mode"}. The bot is restarting: this page comes back in under a minute.</p>`;
   let h=`<h3 style="margin-top:18px">Practice or real money</h3><div class="row"><span class="dot ${live?"warn":"good"}"></span><span class="n">Now using</span><small>${live?"REAL MONEY":"pretend money (practice)"}</small></div>`;
@@ -537,18 +540,19 @@ function renderSystem(){const sy=S.system;
   const ml=sy.ml,mv=ml.versions.map(v=>`<div class="row"><span class="n">v${v.id} <span class="tag ${v.status==="active"?"pass":v.status==="candidate"?"watch":""}">${({active:"in use",candidate:"not in use",retired:"retired"})[v.status]||esc(v.status)}</span></span><small>${v.metrics.beats_baseline?"better than guessing":"no better than guessing"} on ${v.n_test} coins it had never seen</small>${v.status==="candidate"?`<button class="btn sm" data-mlact="${v.id}">Start using it</button>`:""}</div>`).join("");
   const ex=sy.execution;
   $("system").innerHTML=`<div><h3>Where the bot gets its information</h3>${prov}</div>
-  <div><h3>The bot itself</h3>${loops}<div class="row"><span class="n">Running for</span><small>${dur(sy.uptime_s)}</small></div>${updRow(sy)}<div class="row"><span class="n">Rule set</span><small>${esc(S.strategy)}${S.manual_approval?" · asks you before buying":""}</small></div>
+  <div><h3>The bot itself</h3>${loops}<div class="row"><span class="n">Running for</span><small>${dur(sy.uptime_s)}</small></div>${updRow(sy)}<div class="row"><span class="n">Rule set</span><small>${esc(S.strategy)}${sy.style?" · "+esc(sy.style.label)+" style":""}${S.manual_approval?" · asks you before buying":""}</small></div>
   <div class="row"><span class="dot ${ex.last_error&&!ex.last_ok?"warn":"good"}"></span><span class="n">Buying and selling</span><small>${ex.orders} orders sent, ${ex.failures} did not go through</small></div>${ex.last_error?`<div class="note">Most recent order that did not go through: ${esc(ex.last_error)}</div>`:""}
   <h3 style="margin-top:18px">Optional extras</h3>${opt}</div>
   <div><h3>Learning from results</h3><div class="row"><span class="n">Results collected</span><small>${ml.labelled} of the ${ml.needed} needed before it can learn</small></div>${mv}
   <p class="note">The bot follows each coin it scores to see what happened next. With enough results it can learn which signs really matter. It never uses what it learned unless you tell it to, and it can never change your safety limits.</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="btn sm" id="mlTrain">Learn from results so far</button><button class="btn sm" id="bt">Test my settings on past data</button></div><div class="note" id="sysOut">${sysExtra}</div>
-  ${modeBox(sy)}</div>`;
+  ${styleBox(sy)}${modeBox(sy)}</div>`;
   $("mlTrain").onclick=async()=>{const r=await api("/api/act/ml_train",{});sysExtra=r.ok?`Finished (version ${r.version}). ${r.metrics.beats_baseline?"Its predictions beat guessing on coins it had never seen.":"Its predictions were NO better than guessing, so don't use it."}`:esc(r.error);refresh()};
   $("bt").onclick=async()=>{$("sysOut").textContent="Testing…";const r=await api("/api/act/backtest",{});sysExtra=`On past data these settings would have made ${r.trades} trades: overall ${num(r.total_return_pct,2)}%, worst dip ${num(r.max_drawdown_pct,2)}%, winners ${r.win_rate==null?"–":num(r.win_rate*100,0)+"%"}, ${r.worthless} coins went to zero. ${esc(r.warning||"")}`;refresh()};
   $("system").querySelectorAll("[data-mlact]").forEach(b=>twoStep(b,"Start using it",()=>api("/api/act/ml_activate",{id:+b.dataset.mlact})));
   if($("arm"))$("arm").onclick=async()=>{const r=await api("/api/act/arm_live",{confirm:$("armTxt").value});sysExtra=r.ok?"Real-money buying is now on.":esc(r.message);refresh()};
   if($("disarm"))$("disarm").onclick=async()=>{await api("/api/act/disarm_live",{});refresh()};
+  $("system").querySelectorAll("[data-style]").forEach(b=>b.onclick=async()=>{const r=await api("/api/act/set_style",{style:b.dataset.style});sysExtra=esc(r.message||"");refresh()});
   if($("goLive"))$("goLive").onclick=async()=>{const r=await api("/api/act/set_mode",{mode:"live",confirm:$("liveTxt").value});sysExtra=esc(r.message||"");refresh()};
   if($("goPaper"))twoStep($("goPaper"),"Switch back to practice mode",async()=>{const r=await api("/api/act/set_mode",{mode:"paper"});sysExtra=esc(r.message||"");refresh()})}
 

@@ -13,14 +13,14 @@ from .http import HttpClient, ProviderError
 
 # Buttons that sit at the bottom of the chat all the time. Pressing one sends its label as a normal
 # message, which is turned back into the matching command.
-KEYBOARD = [["📊 Status", "🧾 Trades"], ["💼 Coins held", "🖥 Dashboard"], ["🛑 Stop buying", "▶️ Resume buying"], ["🧪 Practice", "💵 Real money"], ["❓ Help"]]
-LABELS = {"📊 status": "/status", "🧾 trades": "/trades", "💼 coins held": "/holding", "❓ help": "/help", "🖥 dashboard": "/dashboard", "💵 real money": "/live", "🧪 practice": "/practice",
+KEYBOARD = [["📊 Status", "🧾 Trades"], ["💼 Coins held", "🖥 Dashboard"], ["🛑 Stop buying", "▶️ Resume buying"], ["🧪 Practice", "💵 Real money"], ["🎚 Trading style", "❓ Help"]]
+LABELS = {"📊 status": "/status", "🧾 trades": "/trades", "💼 coins held": "/holding", "❓ help": "/help", "🖥 dashboard": "/dashboard", "💵 real money": "/live", "🧪 practice": "/practice", "🎚 trading style": "/style",
           "🛑 stop buying": "/stop", "▶️ resume buying": "/resume"}
 # Quick buttons under each message (read-only views; stopping is deliberately not one tap away here).
 QUICK = [[("📊 Status", "cmd:/status"), ("🧾 Trades", "cmd:/trades")], [("💼 Coins held", "cmd:/holding"), ("🖥 Dashboard", "cmd:/dashboard")], [("❓ Help", "cmd:/help")]]
 COMMANDS = [("status", "How the bot is doing right now"), ("trades", "Last finished trades and their profit"),
             ("holding", "Coins the bot holds at the moment"), ("dashboard", "Open the dashboard"), ("stop", "Stop the bot buying anything new"),
-            ("resume", "Let the bot buy again"), ("version", "Which version is running"), ("live", "Switch to real money (asks you to confirm)"), ("practice", "Switch back to pretend money"), ("help", "Show the buttons and what I can do")]
+            ("resume", "Let the bot buy again"), ("version", "Which version is running"), ("style", "How picky the bot is: careful, balanced or aggressive"), ("live", "Switch to real money (asks you to confirm)"), ("practice", "Switch back to pretend money"), ("help", "Show the buttons and what I can do")]
 MENU_COMMANDS = ("/start", "/help", "/menu")
 PhotoSender = Callable[[str, dict[str, Any], bytes], bool]
 _TAGS = re.compile(r"</?(?:b|i|u|s|code|pre|a)(?:\s[^>]*)?>")

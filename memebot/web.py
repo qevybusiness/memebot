@@ -19,6 +19,8 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 from .engines.backtest import run_backtest
+from .engines.signer import b58decode
+from .engines.smart_money import POLL_INTERVAL_S, WalletTrade, wallet_positions
 from .notify import plain
 from .orchestrator import Engine
 
@@ -247,6 +249,59 @@ def create_app(engine: Engine) -> Starlette:
                              "ta": json.loads(r["ta_json"] or "{}"), "plan": json.loads(r["decision_json"] or "{}"),
                              "exits": {k: cfg.exits[k] for k in ("max_hold_min", "liquidity_drop_exit_pct", "momentum_m5_drop_pct")}})
 
+    def _wallet_row(r: Any, n: dict[str, Any]) -> dict[str, Any]:
+        try:
+            stats = json.loads(r["stats_json"] or "{}")
+        except (ValueError, TypeError):
+            stats = {}
+        c = n.get(r["address"]) or {}
+        return {"address": r["address"], "status": r["status"], "score": r["score"] or 0.0, "source": r["source"] or "",
+                "checked_at": r["updated_at"] or None, "trades": c.get("n", 0), "last_trade": c.get("last"),
+                "closed": stats.get("closed", 0), "win_rate": stats.get("win_rate"), "pnl_sol": stats.get("realised_pnl_sol"),
+                "roi": stats.get("roi"), "profit_factor": stats.get("profit_factor"), "avg_hold_min": stats.get("avg_hold_min")}
+
+    async def wallets(req: Request) -> Response:
+        """Every trader the bot is watching, best first."""
+        counts = {r["wallet"]: {"n": r["n"], "last": r["last"]} for r in db.query("SELECT wallet, COUNT(*) n, MAX(ts) last FROM wallet_trades GROUP BY wallet")}
+        rows = db.query("SELECT * FROM wallets ORDER BY (source='you') DESC, score DESC, updated_at DESC LIMIT 300")
+        total = db.one("SELECT COUNT(*) n, SUM(status='tracked') t, SUM(updated_at>0) c FROM wallets")
+        sm = cfg.smart_money
+        return JSONResponse({"on": engine.smart.available, "wallets": [_wallet_row(r, counts) for r in rows],
+                             "total": total["n"] or 0, "proven": total["t"] or 0, "checked": total["c"] or 0,
+                             "rules": {"good_score": sm.good_wallet_score, "min_closed": sm.min_closed_trades,
+                                       "every_s": float(sm.get("poll_interval_s", POLL_INTERVAL_S)), "per_look": int(sm.wallets_per_cycle)}})
+
+    async def wallet(req: Request) -> Response:
+        """One trader: every coin they traded with its result, and their latest buys and sells."""
+        address = req.path_params["address"]
+        r = db.one("SELECT * FROM wallets WHERE address=?", (address,))
+        if not r:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        rows = db.query("SELECT * FROM wallet_trades WHERE wallet=? ORDER BY ts", (address,))
+        trades = [WalletTrade(t["sig"], t["wallet"], t["mint"], t["ts"], t["side"], t["sol"], t["tokens"]) for t in rows]
+        positions = wallet_positions(trades)[:150]
+        mints = list({p["mint"] for p in positions} | {t.mint for t in trades[-60:]})
+        names: dict[str, str] = {}
+        for i in range(0, len(mints), 400):
+            chunk = mints[i:i + 400]
+            for t in db.query(f"SELECT mint, symbol FROM tokens WHERE mint IN ({','.join('?' * len(chunk))})", tuple(chunk)):
+                names[t["mint"]] = t["symbol"] or ""
+        sol_usd = engine.sol_usd
+        for p in positions:
+            p["symbol"], p["image"] = names.get(p["mint"], ""), icon(p["mint"])
+            p["value_sol"] = p["unrealised_sol"] = None
+            if p["status"] in ("holding", "part sold") and sol_usd:
+                last = db.one("SELECT price_usd, ts FROM snapshots WHERE mint=? ORDER BY ts DESC LIMIT 1", (p["mint"],))
+                if last and last["price_usd"] and time.time() - last["ts"] < 1800:      # only a recent price is worth showing
+                    p["value_sol"] = p["tokens_left"] * last["price_usd"] / sol_usd
+                    p["unrealised_sol"] = p["value_sol"] - p["cost_left"]
+        counts = {address: {"n": len(trades), "last": trades[-1].ts if trades else None}}
+        recent = [{"ts": t.ts, "side": t.side, "sol": t.sol, "mint": t.mint, "symbol": names.get(t.mint, ""), "sig": t.sig} for t in reversed(trades[-60:])]
+        return JSONResponse({"wallet": _wallet_row(r, counts), "positions": positions, "recent": recent,
+                             "open": sum(1 for p in positions if p["status"] in ("holding", "part sold")),
+                             "unrealised_sol": sum(p["unrealised_sol"] or 0 for p in positions),
+                             "priced": sum(1 for p in positions if p["unrealised_sol"] is not None)})
+
     async def act(req: Request) -> Response:
         action = req.path_params["action"]
         body = {}
@@ -273,6 +328,26 @@ def create_app(engine: Engine) -> Starlette:
             from .models import ExitAction
             ok = engine.sell(pos, ExitAction(1.0, "Closed manually from dashboard", "manual"), pos["last_price_sol"] or 0.0)
             return JSONResponse({"ok": ok, "message": "Closed" if ok else "Sell did not fill; it will not retry automatically"})
+        if action == "follow_wallet":
+            address = str(body.get("address") or "").strip()
+            try:
+                ok_addr = 32 <= len(address) <= 44 and len(b58decode(address)) == 32
+            except ValueError:
+                ok_addr = False
+            if not ok_addr:
+                return JSONResponse({"ok": False, "message": "That is not a Solana wallet address. It should be 32 to 44 letters and numbers."})
+            if not engine.smart.available:
+                return JSONResponse({"ok": False, "message": "Trader tracking needs a Helius key in .env."})
+            if db.one("SELECT COUNT(*) n FROM wallets WHERE source='you'")["n"] >= 25:
+                return JSONResponse({"ok": False, "message": "You are already following 25 wallets. Remove one first."})
+            engine.smart.add_wallet(address, "you")
+            db.execute("UPDATE wallets SET source='you', updated_at=0 WHERE address=?", (address,))
+            return JSONResponse({"ok": True, "message": "Following. Its trades appear here within a few minutes."})
+        if action == "unfollow_wallet":
+            return JSONResponse({"ok": engine.smart.remove_wallet(str(body.get("address") or ""))})
+        if action == "set_style":
+            ok, message = engine.set_style(str(body.get("style") or ""), "the dashboard")
+            return JSONResponse({"ok": ok, "message": plain(message)})
         if action == "set_mode":
             target = str(body.get("mode") or "")
             if target == "live" and body.get("confirm") != "ARM LIVE TRADING":
@@ -311,5 +386,6 @@ def create_app(engine: Engine) -> Starlette:
     return Starlette(routes=[
         Route("/", index), Route("/login", login, methods=["GET", "POST"]), Route("/logout", logout),
         Route("/api/state", guard(state)), Route("/api/analysis/{eval_id:int}", guard(analysis)),
+        Route("/api/wallets", guard(wallets)), Route("/api/wallet/{address}", guard(wallet)),
         Route("/api/act/{action}", guard(act), methods=["POST"]),
     ])

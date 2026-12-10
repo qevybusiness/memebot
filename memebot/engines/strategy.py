@@ -70,7 +70,7 @@ def evaluate_entry(cfg: Any, snap: TokenSnapshot, score: ScoreResult, sec: Secur
         block.append(f"Score {score.total:.1f} is below the {st.entry_score} needed to buy")
     if score.coverage < cfg.scoring.min_coverage:
         block.append("Too little verified data to trust the score")
-    if not ta.get("available"):
+    if not ta.get("available") and st.get("require_price_history", True):
         block.append("No reliable price history: the trend can't be confirmed")
     if c1 > st.max_h1_pump_pct:
         block.append(f"Already up {c1:.0f}% in 1h: too late to chase")

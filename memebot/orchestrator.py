@@ -34,7 +34,7 @@ from .engines.smart_money import SmartMoneyTracker
 from .engines.technical import analyse
 from .http import ProviderError
 from .models import LAMPORTS, UNAVAILABLE, ExitAction, TokenSnapshot
-from . import cards, messages
+from . import cards, messages, styles
 from .notify import Notifier
 from .providers.chain import Helius, Jupiter, RugCheck, SolanaRPC, XApi
 from .providers.dexscreener import DexScreener
@@ -71,6 +71,9 @@ class Engine:
     def __init__(self, cfg: Cfg, secrets: Secrets, db: Database | None = None, providers: dict[str, Any] | None = None):
         self.cfg, self.secrets = cfg, secrets
         self.db = db or Database(cfg.database)
+        # Trading style (how picky the bot is): chosen on the dashboard / in Telegram, laid over config.yaml.
+        self.style = styles.apply(cfg, self.db.get_setting("style"))
+        self._restyling: str | None = None
         p = providers or {}
         rpc_url = secrets.solana_rpc_url or (f"https://mainnet.helius-rpc.com/?api-key={secrets.helius_api_key}"
                                              if secrets.helius_api_key else "")
@@ -809,8 +812,11 @@ class Engine:
                 balance = self.rpc.sol_balance(ready["wallet"])
             except Exception:          # the balance is only shown for information: never block on it
                 balance = None
-            return {"text": messages.live_confirm(ready["wallet"], balance, bool(self.cfg.strategy.manual_approval)),
+            return {"text": messages.live_confirm(ready["wallet"], balance, bool(self.cfg.strategy.manual_approval), styles.STYLES[self.style]["label"]),
                     "buttons": [("💵 Yes, use real money", "golive:yes"), ("Cancel", "golive:no")]}
+        if cmd == "/style":
+            return {"text": messages.style_menu(self.style),
+                    "buttons": [(f"{s['icon']} {s['label']}", f"style:{k}") for k, s in styles.STYLES.items()]}
         if cmd == "/practice":
             return self.switch_mode("paper", "Telegram")[1]
         if cmd == "/dashboard":
@@ -838,6 +844,8 @@ class Engine:
         kind, _, ident = data.partition(":")
         if kind in ("approve", "reject") and ident.isdigit():
             return self.decide_approval(int(ident), kind == "approve")
+        if kind == "style":
+            return self.set_style(ident, "Telegram")[1]
         if kind == "golive":
             if ident != "yes":
                 self._live_asked = 0.0
@@ -898,6 +906,22 @@ class Engine:
                        f"sell them yourself in your wallet, or switch back to real money." if held else ""))
         threading.Thread(target=self._restart_soon, name="mode-switch", daemon=True).start()
         return True, text
+
+    def set_style(self, name: str, source: str) -> tuple[bool, str]:
+        """Change how picky the bot is. It restarts itself with the new rules a few seconds later."""
+        if not styles.valid(name):
+            return False, "Unknown trading style."
+        if self._restyling or self._switching:
+            return True, "⏳ Already restarting. The bot will be back in under a minute."
+        s = styles.STYLES[name]
+        if name == self.style:
+            return True, f"{s['icon']} Already on <b>{s['label']}</b>."
+        self.db.set_setting("style", name)
+        self._restyling = name
+        self.db.alert("warning", "style", f"Trading style changed to {s['label']} from {source}. The bot is restarting with the new rules.")
+        threading.Thread(target=self._restart_soon, name="style-switch", daemon=True).start()
+        return True, (f"{s['icon']} <b>Trading style: {s['label']}</b>\n{messages.esc(s['blurb'])}\n\n"
+                      "The bot restarts and is back in under a minute. Scam checks and loss limits stay exactly the same.")
 
     def _restart_soon(self) -> None:
         time.sleep(MODE_RESTART_DELAY_S if self._restart is Updater.restart else 0)
@@ -998,7 +1022,8 @@ class Engine:
         if self.notifier.enabled:
             clients.append(self.notifier.http)
         now, u = time.time(), self.updater
-        return {"mode": self.mode, "requested_mode": self.requested_mode, "live_ready": self.live_ready(), "switching": self._switching, "mode_notes": self.mode_notes, "live_armed": self.live_armed(),
+        return {"mode": self.mode, "requested_mode": self.requested_mode, "live_ready": self.live_ready(), "switching": self._switching,
+                "style": {**styles.describe(self.style), "changing": self._restyling, "all": [styles.describe(k) for k in styles.STYLES]}, "mode_notes": self.mode_notes, "live_armed": self.live_armed(),
                 "wallet": self.wallet.address if self.wallet else None, "killed": self.risk.killed,
                 "kill_reason": (self.db.get_setting("kill_switch") or {}).get("reason", ""),
                 "providers": [dict(c.status) for c in clients],

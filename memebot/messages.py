@@ -17,9 +17,10 @@ HELP = ("<b>Use the buttons at the bottom of this chat</b>\n"
         "🛑 <b>Stop buying</b>  stop the bot buying anything new\n"
         "▶️ <b>Resume buying</b>  let it buy again\n"
         "🖥 <b>Dashboard</b>  a button that opens the full dashboard\n"
+        "🎚 <b>Trading style</b>  choose Careful, Balanced or Aggressive\n"
         "💵 <b>Real money</b> / 🧪 <b>Practice</b>  switch between real and pretend money (real money asks you to confirm)\n"
         "❓ <b>Help</b>  show this list and bring the buttons back\n\n"
-        "<i>You can also type /status, /trades, /holding, /dashboard, /live, /practice, /stop, /resume, /version or /help.</i>")
+        "<i>You can also type /status, /trades, /holding, /dashboard, /style, /live, /practice, /stop, /resume, /version or /help.</i>")
 
 
 def esc(s: Any) -> str:
@@ -39,16 +40,26 @@ def started(practice: bool) -> str:
             "I'll message you when I buy or sell, with a chart each time.\nSend /help to see what I can do.")
 
 
+def style_menu(current: str) -> str:
+    from .styles import STYLES
+    lines = ["🎚 <b>Trading style</b>  how picky the bot is about what it buys", ""]
+    for k, s in STYLES.items():
+        lines.append(f"{s['icon']} <b>{s['label']}</b>{'  ← now' if k == current else ''}\n{esc(s['blurb'])}\n")
+    lines.append("<i>Every style keeps the same scam checks and loss limits. More trades does not mean more profit.</i>")
+    return "\n".join(lines)
+
+
 def live_not_ready(missing: Sequence[str]) -> str:
     return ("🔒 <b>Real money can't be switched on yet.</b>\nThese have to be set once, by you, in the .env file on the server:\n"
             + "\n".join(f"• {esc(m)}" for m in missing) + "\n\nStill using pretend money.")
 
 
-def live_confirm(wallet: str, balance_sol: float | None, asks_first: bool) -> str:
+def live_confirm(wallet: str, balance_sol: float | None, asks_first: bool, style: str = "") -> str:
     bal = f"{balance_sol:.4f} SOL" if balance_sol is not None else "could not be read just now"
     return ("⚠️ <b>Switch to REAL MONEY?</b>\n\n"
             f"👛 Wallet: <code>{esc(wallet)}</code>\n💰 In it now: <b>{bal}</b>\n"
             + ("✋ It will ask you before every buy.\n" if asks_first else "🤖 It will buy <b>by itself</b>, without asking you first.\n")
+            + (f"🎚 Trading style: <b>{esc(style)}</b> (send /style to change it)\n" if style else "")
             + "\nYou can lose everything in that wallet. The real-money code is new and has had little real use.\n"
               "<i>This button works for 2 minutes.</i>")
 

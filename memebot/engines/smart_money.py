@@ -17,6 +17,9 @@ from ..http import ProviderError, fnum
 from ..models import LAMPORTS, SOL_MINT, UNAVAILABLE, VERIFIED
 
 
+POLL_INTERVAL_S = 300      # default gap between wallet look-ups (2 wallets each time)
+
+
 @dataclass
 class WalletTrade:
     sig: str
@@ -113,6 +116,42 @@ def wallet_stats(trades: list[WalletTrade]) -> dict[str, Any]:
             "last_trade": max((t.ts for t in trades), default=0.0)}
 
 
+def wallet_positions(trades: list[WalletTrade]) -> list[dict[str, Any]]:
+    """One row per coin a wallet has traded: what went in, what came out, the result so far.
+    Same average-cost bookkeeping as wallet_stats. A sale with no recorded purchase (bought before
+    the bot started watching) is shown but given no profit figure: its cost is unknown."""
+    book: dict[str, dict[str, Any]] = {}
+    for t in sorted(trades, key=lambda x: x.ts):
+        b = book.setdefault(t.mint, {"mint": t.mint, "tokens_left": 0.0, "cost_left": 0.0, "bought_sol": 0.0, "sold_sol": 0.0,
+                                     "buys": 0, "sells": 0, "realised_sol": 0.0, "sold_cost": 0.0, "unknown_cost_sol": 0.0,
+                                     "first_ts": t.ts, "last_ts": t.ts})
+        b["last_ts"] = max(b["last_ts"], t.ts)
+        if t.side == "buy":
+            b["buys"] += 1
+            b["bought_sol"] += t.sol
+            b["tokens_left"] += t.tokens
+            b["cost_left"] += t.sol
+        else:
+            b["sells"] += 1
+            b["sold_sol"] += t.sol
+            if b["tokens_left"] > 0:
+                frac = min(t.tokens / b["tokens_left"], 1.0)
+                part = b["cost_left"] * frac
+                b["realised_sol"] += t.sol - part
+                b["sold_cost"] += part
+                b["cost_left"] -= part
+                b["tokens_left"] = 0.0 if frac >= 1 else b["tokens_left"] - t.tokens
+            else:
+                b["unknown_cost_sol"] += t.sol
+    out = []
+    for b in book.values():
+        dust = b["tokens_left"] <= 0 or b["cost_left"] < 1e-9
+        b["status"] = ("unknown" if b["buys"] == 0 else "sold" if dust else "part sold" if b["sells"] else "holding")
+        b["realised_pct"] = (b["realised_sol"] / b["sold_cost"] * 100) if b["sold_cost"] > 0 else None
+        out.append(b)
+    return sorted(out, key=lambda b: -b["last_ts"])
+
+
 def wallet_score(stats: dict[str, Any], min_closed: int = 10) -> float:
     """0-100 from evidence. Below the minimum number of closed trades the score is 0: not enough proof."""
     n = stats["closed"]
@@ -129,6 +168,7 @@ class SmartMoneyTracker:
     def __init__(self, cfg: Any, db: Any, helius: Any | None):
         self.cfg, self.db, self.helius = cfg, db, helius
         self._rr = 0
+        self._last_poll = 0.0
         for addr in cfg.smart_money.watchlist or []:
             self.add_wallet(addr, "watchlist")
 
@@ -140,6 +180,12 @@ class SmartMoneyTracker:
         if isinstance(address, str) and 32 <= len(address) <= 44:
             self.db.execute("INSERT OR IGNORE INTO wallets(address,label,status,score,source) VALUES(?,?,?,?,?)",
                             (address, "", "candidate", 0.0, source))
+
+    def remove_wallet(self, address: str) -> bool:
+        gone = self.db.one("SELECT 1 x FROM wallets WHERE address=?", (address,)) is not None
+        self.db.execute("DELETE FROM wallet_trades WHERE wallet=?", (address,))
+        self.db.execute("DELETE FROM wallets WHERE address=?", (address,))
+        return gone
 
     def refresh_wallet(self, address: str) -> float | None:
         """Pull recent swaps, store them, recompute the wallet's evidence-based score."""
@@ -163,8 +209,15 @@ class SmartMoneyTracker:
         errors: list[str] = []
         if not self.helius:
             return errors
-        rows = self.db.query("SELECT address FROM wallets ORDER BY updated_at ASC LIMIT ?",
-                             (int(self.cfg.smart_money.wallets_per_cycle),))
+        # Each wallet look-up spends Helius allowance, so they are spaced out (smart_money.poll_interval_s).
+        # Wallets you follow and proven ones go first once they are 30 minutes stale; then whoever is oldest.
+        now = time.time()
+        if now - self._last_poll < float(self.cfg.smart_money.get("poll_interval_s", POLL_INTERVAL_S)):
+            return errors
+        self._last_poll = now
+        rows = self.db.query("SELECT address FROM wallets ORDER BY "
+                             "CASE WHEN (source='you' OR status='tracked') AND updated_at<? THEN 0 ELSE 1 END, updated_at ASC LIMIT ?",
+                             (now - 1800, int(self.cfg.smart_money.wallets_per_cycle)))
         for r in rows:
             try:
                 self.refresh_wallet(r["address"])

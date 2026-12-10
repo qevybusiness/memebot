@@ -252,4 +252,7 @@ def make_engine(world: World, cfg: Cfg | None = None, helius: bool = False, tele
         providers["helius"] = Helius("k", world.client("helius", "https://api.helius.xyz"))
     if telegram:
         providers["notifier"] = Notifier("tok", "42", world.client("telegram", "https://api.telegram.org/botX"))
-    return Engine(cfg, secrets, db or Database(":memory:"), providers)
+    db = db or Database(":memory:")
+    if db.get_setting("style") is None:
+        db.set_setting("style", "careful")       # tests describe config.yaml as written; styles have their own tests
+    return Engine(cfg, secrets, db, providers)
