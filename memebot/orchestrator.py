@@ -143,6 +143,7 @@ class Engine:
         self._last_summary_day = self.db.get_setting("last_summary_day")
         self._sell_retry: dict[int, float] = {}
         self.heartbeat: dict[str, float] = {}
+        self._every: dict[str, float] = {}     # how often each loop is meant to run
         self.stop_event = threading.Event()
         self.started_at = time.time()
         self.session_start_equity = self.portfolio.equity()     # "this session" = since the bot last started
@@ -1004,6 +1005,8 @@ class Engine:
                 "optional": {"helius": bool(self.helius), "x_api": bool(self.x), "telegram": self.notifier.enabled,
                              "jupiter_key": bool(self.secrets.jupiter_api_key)},
                 "loops": {k: round(now - v) for k, v in self.heartbeat.items()},
+                # a loop is "stuck" only when it is well overdue for ITS OWN schedule (the update check runs every 10 minutes)
+                "stale": sorted(k for k, v in self.heartbeat.items() if now - v > max(180.0, 2.5 * self._every.get(k, 0))),
                 "execution": dict(self.executor.status), "market": self.market, "uptime_s": round(now - self.started_at),
                 "prefilter": {"seen": len(self._seen), "passed": len(self._passed)},
                 "search": {"last_s": round(now - self._search["last"]) if self._search["last"] else None,
@@ -1032,6 +1035,7 @@ class Engine:
 
     def _loop(self, name: str, fn: Any, interval: float) -> None:
         errors = 0
+        self._every[name] = float(interval)
         while not self.stop_event.is_set():
             t0 = time.time()
             try:

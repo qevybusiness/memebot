@@ -316,3 +316,16 @@ def test_dashboard_command_from_a_stranger_or_with_no_address(monkeypatch):
     assert "could not work out" in posts[-1][1]["text"]
     labels = [t for row in __import__("memebot.notify", fromlist=["KEYBOARD"]).KEYBOARD for t in row]
     assert "🖥 Dashboard" in labels
+
+
+def test_a_slow_scheduled_loop_is_not_reported_as_stuck():
+    """The update check runs every 10 minutes: being 5 minutes old is normal for it, but not for the price watcher."""
+    import time
+    w = World(); w.add(1); e = make_engine(w)
+    now = time.time()
+    e._every = {"updater": 600.0, "monitor": 12.0, "scanner": 15.0}
+    e.heartbeat = {"updater": now - 500, "monitor": now - 5, "scanner": now - 20}
+    assert e.system_status()["stale"] == []
+    e.heartbeat["monitor"] = now - 200
+    e.heartbeat["updater"] = now - 1600
+    assert e.system_status()["stale"] == ["monitor", "updater"]

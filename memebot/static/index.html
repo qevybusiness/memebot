@@ -369,7 +369,7 @@ const dirColor=a=>!a||a.length<2?"#9b9baa":a[a.length-1]>=a[0]?"#34d399":"#ff6b6
 /* ---------- top + stat cards ---------- */
 function renderTop(){const o=S.overview,sy=S.system,m=$("mode"),live=sy.mode==="live";
   m.textContent=live?(sy.live_armed?"REAL MONEY":"REAL MONEY · NOT SWITCHED ON"):"PRACTICE MODE · PRETEND MONEY";m.className="pill "+(live?"live":"practice");
-  const stale=Math.max(...Object.values(sy.loops).concat([0]))>180;
+  const stale=(sy.stale||[]).length>0;
   const st=sy.killed?["crit","Buying stopped"]:stale?["warn","Not responding"]:!o.can_open?["warn","Buying paused"]:["good","Running"];
   $("run").innerHTML=`<span class="dot ${st[0]}"></span><span>${st[1]}</span>`;$("runDot").className="pulse "+st[0];$("runTxt").textContent=st[1];$("runTxt").className=st[0]==="good"?"pos":st[0]==="crit"?"neg":"";
   $("solp").textContent=o.sol_usd?"1 SOL = $"+num(o.sol_usd):"SOL price unavailable";
@@ -532,7 +532,7 @@ function updRow(sy){const u=sy.update||{},v=esc(sy.version||"?");
   return`<div class="row"><span class="dot ${!u.on?"":u.failed?"warn":u.available?"warn":"good"}"></span><span class="n">Version ${v}</span><small>${t}</small></div>`}
 function renderSystem(){const sy=S.system;
   const prov=sy.providers.map(p=>{const st=p.ok===true?["good","working"]:p.ok===false?["crit","NOT WORKING"]:["","not used yet"];return`<div class="row"><span class="dot ${st[0]}"></span><span class="n">${esc(PROV[p.name]||p.name)}</span><small>${st[1]}${p.latency_ms!=null?" · "+p.latency_ms+"ms":""} · ${p.errors} failed of ${p.calls} · last worked ${ago(p.last_success)}</small></div>${p.ok===false&&p.last_error?`<div class="note neg" style="margin:0 0 8px 16px">${esc(ERR[p.last_error]||p.last_error)}</div>`:""}`}).join("");
-  const loops=Object.entries(sy.loops).map(([k,v])=>`<div class="row"><span class="dot ${v>180?"crit":"good"}"></span><span class="n">${esc(LOOP[k]||k)}</span><small>last ran ${dur(v)} ago</small></div>`).join("")||'<div class="dim">starting…</div>';
+  const loops=Object.entries(sy.loops).map(([k,v])=>`<div class="row"><span class="dot ${(sy.stale||[]).includes(k)?"crit":"good"}"></span><span class="n">${esc(LOOP[k]||k)}</span><small>last ran ${dur(v)} ago</small></div>`).join("")||'<div class="dim">starting…</div>';
   const opt=[["helius","Helius key","top-trader tracking is"],["x_api","X API token","social media checking is"],["telegram","Telegram","phone alerts are"],["jupiter_key","Jupiter key","faster prices are"]].map(([k,n,w])=>`<div class="row"><span class="dot ${sy.optional[k]?"good":""}"></span><span class="n">${n}</span><small>${sy.optional[k]?"connected":"not added, so "+w+" off"}</small></div>`).join("");
   const ml=sy.ml,mv=ml.versions.map(v=>`<div class="row"><span class="n">v${v.id} <span class="tag ${v.status==="active"?"pass":v.status==="candidate"?"watch":""}">${({active:"in use",candidate:"not in use",retired:"retired"})[v.status]||esc(v.status)}</span></span><small>${v.metrics.beats_baseline?"better than guessing":"no better than guessing"} on ${v.n_test} coins it had never seen</small>${v.status==="candidate"?`<button class="btn sm" data-mlact="${v.id}">Start using it</button>`:""}</div>`).join("");
   const ex=sy.execution;
