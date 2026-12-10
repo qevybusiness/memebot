@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0d">
+<title>Memebot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c5f24b'/%3E%3Cpath d='M18 4 8 18h7l-1 10 10-14h-7z' fill='%230a0a0d'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0a0a0d;--panel:#121217;--panel2:#17171e;--raise:#1c1c25;--line:#22222c;--line2:#2c2c38;
+  --text:#f3f3f6;--dim:#9b9baa;--faint:#63636f;
+  --accent:#c5f24b;--accent-ink:#0d1002;--violet:#a78bfa;
+  --good:#34d399;--bad:#ff6b6b;--warn:#fbbf24;
+  --good-bg:rgba(52,211,153,.13);--bad-bg:rgba(255,107,107,.13);--warn-bg:rgba(251,191,36,.12);--accent-bg:rgba(197,242,75,.1);
+  --r:18px;--r2:12px;
+  --sans:"Inter","SF Pro Text",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 500px at 85% -10%,rgba(167,139,250,.09),transparent 60%),radial-gradient(700px 420px at 0% 0%,rgba(197,242,75,.06),transparent 60%);background-attachment:fixed}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+h1,h2,h3,p{margin:0}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.pos{color:var(--good)}.neg{color:var(--bad)}.dim{color:var(--dim)}.faint{color:var(--faint)}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:22px 14px 16px;border-right:1px solid var(--line);background:rgba(13,13,17,.72);backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 8px 20px}
+.logo{width:38px;height:38px;border-radius:12px;background:var(--accent);display:grid;place-items:center;flex:none;box-shadow:0 8px 28px -8px rgba(197,242,75,.7)}
+.logo svg{width:20px;height:20px}
+.brand b{display:block;font-size:17px;letter-spacing:-.02em;line-height:1.15}
+.brand small{color:var(--dim);font-size:12px}
+nav{display:flex;flex-direction:column;gap:3px}
+nav a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:var(--dim);text-decoration:none;font-weight:500;position:relative;transition:background .15s,color .15s}
+nav a svg{width:19px;height:19px;flex:none}
+nav a:hover{color:var(--text);background:rgba(255,255,255,.035)}
+nav a.on{color:var(--text);background:var(--raise)}
+nav a.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+nav a.on svg{color:var(--accent)}
+nav a .badge{margin-left:auto;background:var(--accent);color:var(--accent-ink);border-radius:99px;font-size:11px;font-weight:700;padding:0 7px;line-height:18px}
+.side-foot{margin-top:auto;display:grid;gap:10px}
+.status{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.status small{display:block;color:var(--dim);font-size:11.5px;line-height:1.2}
+.status b{font-size:14px}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--faint);flex:none;position:relative}
+.pulse.good{background:var(--good)}.pulse.warn{background:var(--warn)}.pulse.crit{background:var(--bad)}
+.pulse.good::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--good);opacity:0;animation:ping 2.2s ease-out infinite}
+@keyframes ping{0%{transform:scale(.5);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){.pulse.good::after{animation:none}}
+main{min-width:0;padding:18px 26px 70px;max-width:1560px;width:100%}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.top h1{font-size:22px;letter-spacing:-.02em;margin-right:6px}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:99px;padding:6px 12px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--panel)}
+.pill.practice{border-color:rgba(197,242,75,.35);color:var(--accent);background:var(--accent-bg)}
+.pill.live{border-color:var(--bad);color:#fff;background:var(--bad-bg)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.crit{background:var(--bad)}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line2);background:var(--panel2);border-radius:11px;padding:9px 14px;font-size:13px;font-weight:600;transition:border-color .15s,background .15s,transform .05s}
+.btn:hover{border-color:#44445a}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{border-color:rgba(255,107,107,.5);color:#ffb0b0;background:var(--bad-bg)}
+.btn.danger:hover{border-color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:9px}
+.btn.block{width:100%}
+.btn.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn svg{width:15px;height:15px}
+
+/* ---------- cards ---------- */
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);min-width:0;overflow:hidden}
+.card>header{display:flex;align-items:center;gap:10px;padding:16px 18px 0}
+.card>header h2{font-size:15px;font-weight:650;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.card>header h2 svg{width:17px;height:17px;color:var(--accent)}
+.card>header small{color:var(--dim);font-size:12.5px}
+.card>.body{padding:14px 18px 18px}
+.card>.flush{padding:10px 0 4px}
+.link{color:var(--accent);font-size:12.5px;font-weight:600;text-decoration:none}
+.grid{display:grid;gap:16px}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.split{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr)}
+.thirds{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pnl3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pnl{padding:18px 20px;display:grid;gap:3px;position:relative}
+.pnl::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:var(--faint)}
+.pnl.up::before{background:var(--good)}.pnl.down::before{background:var(--bad)}
+.pnl label{color:var(--dim);font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pnl label small{font-weight:400;color:var(--faint);font-size:12px}
+.pnl b{font-size:30px;font-weight:750;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}
+.pnl .sub{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pnl .foot{color:var(--dim);font-size:12.5px;margin-top:6px;padding-top:9px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:900px){.pnl3{grid-template-columns:minmax(0,1fr)}.pnl b{font-size:26px}}
+.view{display:none;gap:16px}
+.view.on{display:grid}
+
+.stat{padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:end;position:relative}
+.stat label{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px;font-weight:500}
+.stat label svg{width:16px;height:16px}
+.stat b{font-size:27px;font-weight:700;letter-spacing:-.03em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat small{grid-column:1;color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .sparkbox{grid-row:2/4;grid-column:2;width:104px;height:46px;align-self:center}
+.stat .sparkbox svg{width:100%;height:100%;display:block}
+
+.banner{border:1px solid rgba(251,191,36,.4);background:var(--warn-bg);padding:12px 16px;border-radius:14px}
+.banner.crit{border-color:rgba(255,107,107,.5);background:var(--bad-bg)}
+
+/* ---------- chart ---------- */
+.seg{display:inline-flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:3px}
+.seg button{padding:4px 11px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.chart{position:relative;padding:8px 14px 12px}
+.chart svg{display:block;width:100%;height:270px}
+.tip{position:absolute;pointer-events:none;background:#0a0a0d;border:1px solid var(--line2);padding:6px 10px;font-size:12px;white-space:nowrap;display:none;border-radius:9px;box-shadow:0 10px 30px -10px #000}
+.empty{padding:26px 18px;color:var(--dim);text-align:center}
+.empty b{display:block;color:var(--text);margin-bottom:3px}
+
+/* ---------- lists ---------- */
+.items{display:grid}
+.item{display:flex;align-items:center;gap:12px;padding:11px 18px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .grow{flex:1;min-width:0}
+.item .t{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .mini{width:76px;height:30px;flex:none}
+.item .mini svg{width:100%;height:100%;display:block}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#0a0a0d;flex:none;letter-spacing:-.02em}
+.av.sm{width:30px;height:30px;font-size:11px}
+.av{position:relative;overflow:hidden}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--panel)}
+.scan{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:13px 18px}
+.scan .who{display:flex;align-items:center;gap:12px;margin-right:6px}
+.scan .who b{display:block;line-height:1.25}
+.scan .who small{color:var(--dim);font-size:12.5px}
+.scan .chips{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.scan .chip b{color:var(--text);font-weight:700}
+.scan .chip.now{background:var(--accent-bg);color:var(--accent)}
+@media(max-width:860px){.scan{padding:12px 14px}.scan .chips{margin-left:0}}
+.ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;background:var(--raise);color:var(--dim)}
+.ico svg{width:16px;height:16px}
+.ico.good{background:var(--good-bg);color:var(--good)}.ico.bad{background:var(--bad-bg);color:var(--bad)}.ico.buy{background:var(--accent-bg);color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--raise);color:var(--dim)}
+.chip.good{background:var(--good-bg);color:var(--good)}.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.chip.lg{font-size:14px;padding:6px 12px}
+.kvrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.kvrow:first-child{border-top:0}
+.kvrow span:first-child{color:var(--dim);flex:1;min-width:0}
+.kvrow b{font-weight:650;text-align:right}
+.note{color:var(--dim);font-size:12.5px;margin-top:10px}
+
+/* ---------- tables ---------- */
+.scroll{overflow:auto;max-height:520px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:11px 14px;text-align:right;white-space:nowrap;border-top:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;z-index:1;border-top:0}
+th:first-child,td:first-child{text-align:left;padding-left:18px}
+th:last-child,td:last-child{padding-right:18px}
+td.l,th.l{text-align:left}
+td.wrap{white-space:normal;min-width:300px;max-width:440px;text-align:left;color:var(--dim);font-size:13px}
+td.wrap>div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover,tbody tr.sel{background:rgba(255,255,255,.03)}
+.coin{display:flex;align-items:center;gap:10px}
+.coin b{display:block;line-height:1.2}
+.coin small{color:var(--faint);font-size:12px}
+.tag{display:inline-block;border-radius:7px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;background:var(--raise);color:var(--dim)}
+.tag.enter,.tag.pass,.tag.strong{background:var(--good-bg);color:var(--good)}
+.tag.watch,.tag.warn,.tag.potential{background:var(--warn-bg);color:var(--warn)}
+.tag.reject{background:var(--bad-bg);color:var(--bad)}
+.score{display:inline-flex;align-items:center;gap:8px}
+.bar{width:52px;height:5px;background:var(--raise);border-radius:99px;overflow:hidden;display:inline-block}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--violet),var(--accent));border-radius:99px}
+
+/* ---------- analysis / system ---------- */
+.an{padding:16px 18px 18px;display:grid;gap:16px}
+.an h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:650;margin-bottom:6px}
+.an ul{margin:0;padding-left:18px}.an li{margin:3px 0;overflow-wrap:anywhere}
+.cat{display:grid;grid-template-columns:118px 84px 1fr;gap:8px;align-items:center;margin:4px 0}
+.cat .bar{width:100%}
+.why{color:var(--dim);font-size:12.5px;margin:0 0 8px}
+.verdict{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.verdict .big{font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+.kv dt{color:var(--dim)}.kv dd{margin:0;overflow-wrap:anywhere}
+.sys{display:grid;gap:26px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));padding:16px 18px 18px}
+.sys h3{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:6px;font-weight:650}
+.row{display:flex;flex-wrap:wrap;gap:2px 9px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row .n{flex:1 1 auto;min-width:0}
+.row small{color:var(--dim);margin-left:auto;text-align:right;font-size:12px}
+input[type=text]{background:var(--bg);border:1px solid var(--line2);color:var(--text);padding:9px 11px;font:inherit;border-radius:10px;width:100%}
+.log .row{align-items:flex-start;flex-wrap:nowrap}.log time{color:var(--faint);flex:none;width:48px;font-size:12.5px;padding-top:1px}
+.log .msg{flex:1;overflow-wrap:anywhere}
+.appr{padding:14px 18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 8px 0}
+.mob-stop{display:none}
+
+/* ---------- responsive ---------- */
+@media(max-width:1180px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.thirds{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;inset:auto 0 0 0;height:auto;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);z-index:20;background:rgba(10,10,13,.94)}
+  .brand,.side-foot{display:none}
+  nav{flex-direction:row;flex:1;justify-content:space-around;gap:0}
+  nav a{flex-direction:column;gap:3px;padding:7px 4px;font-size:10.5px;flex:1;text-align:center;border-radius:10px}
+  nav a.on::before{display:none}
+  nav a .badge{position:absolute;top:2px;right:18%;margin:0}
+  main{padding:14px 14px 96px}
+  .top h1{font-size:19px;flex-basis:100%}
+  .mob-stop{display:inline-flex}
+  .stat b{font-size:22px}.stat .sparkbox{width:70px;height:36px}
+  .chart svg{height:210px}
+  .card>header{padding:14px 14px 0;flex-wrap:wrap}.card>.body{padding:12px 14px 14px}
+  .item{padding:11px 14px}
+  th,td{padding:10px 10px}th:first-child,td:first-child{padding-left:14px}
+}
+@media(max-width:460px){.stats{gap:10px}.stat{padding:13px 13px}.stat .sparkbox{display:none}.stat b{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="#0d1002"><path d="M13.5 2 5 13.5h5.5L9.5 22 18 10.5h-5.5z"/></svg></div>
+    <div><b>Memebot</b><small>Memecoin trading bot</small></div>
+  </div>
+  <nav id="nav">
+    <a href="#home" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></a>
+    <a href="#trades" data-v="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg><span>Trades</span></a>
+    <a href="#coins" data-v="coins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Coins checked</span></a>
+    <a href="#health" data-v="health"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Health</span><i class="badge" id="healthBadge" hidden>!</i></a>
+    <a href="#activity" data-v="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><span>Activity</span></a>
+    <a href="#help" data-v="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/></svg><span>Help</span></a>
+  </nav>
+  <div class="side-foot">
+    <div class="status"><span class="pulse" id="runDot"></span><div><small>Bot status</small><b id="runTxt">Connecting</b></div></div>
+    <button class="btn block" id="resume" hidden>Let the bot buy again</button>
+    <button class="btn danger block" id="kill" title="Stops the bot from buying anything new"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Stop all buying</button>
+  </div>
+</aside>
+<main>
+  <div class="top">
+    <h1 id="title">Dashboard</h1>
+    <span class="pill practice" id="mode">…</span>
+    <span class="pill" id="run"><span class="dot"></span><span>Connecting</span></span>
+    <span class="pill num" id="solp">SOL –</span>
+    <span class="sp"></span>
+    <button class="btn sm mob-stop" id="resume2" hidden>Buy again</button>
+    <button class="btn danger sm mob-stop" id="kill2">Stop buying</button>
+  </div>
+  <div id="banners" class="grid" style="margin-bottom:16px;gap:10px"></div>
+
+  <!-- ===== DASHBOARD ===== -->
+  <div class="view" id="v-home">
+    <section class="card" id="apprS" hidden><header><h2>The bot wants to buy. Waiting for your OK</h2></header><div class="flush" id="appr"></div></section>
+    <div class="grid stats" id="stats"></div>
+    <section class="card scan" id="scanHome"></section>
+    <div class="grid split">
+      <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>Total value over time</h2><span class="sp"></span><div class="seg" id="ranges"></div></header>
+        <div class="chart" id="chart"><div class="tip" id="tip"></div></div></section>
+      <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2 5 13.5h5.5L9.5 22 18 10.5h-5.5z"/></svg>Coins held now</h2><span class="sp"></span><small id="heldN"></small></header><div class="flush items" id="held"></div></section>
+    </div>
+    <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5 11 15l4.5-5.5"/></svg>Finished trades</h2><small>profit or loss on each one</small><span class="sp"></span><a class="link" href="#trades">View all →</a></header><div class="flush" id="finHome" style="overflow-x:auto"></div></section>
+    <div class="grid thirds">
+      <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Trading stats</h2></header><div class="body" id="tstats"></div></section>
+      <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>The bot's rules</h2></header><div class="body" id="rules"></div></section>
+      <section class="card"><header><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Recent buys and sells</h2><span class="sp"></span><a class="link" href="#trades">View all →</a></header><div class="flush items" id="recent"></div></section>
+    </div>
+  </div>
+
+  <!-- ===== TRADES ===== -->
+  <div class="view" id="v-trades">
+    <div class="grid pnl3" id="pnl3"></div>
+    <section class="card"><header><h2>Coins held now</h2></header><div class="flush scroll" id="positions"></div></section>
+    <section class="card"><header><h2>Finished trades</h2><small>the final result of every coin the bot bought and fully sold</small></header><div class="flush scroll" id="finAll"></div></section>
+    <section class="card"><header><h2>Every buy and sell</h2></header><div class="flush scroll" id="trades"></div></section>
+  </div>
+
+  <!-- ===== COINS ===== -->
+  <div class="view" id="v-coins">
+    <section class="card scan" id="scanCoins"></section>
+    <div class="grid split" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)" id="coinSplit">
+      <section class="card"><header><h2>Coins the bot has checked</h2><small id="scanN"></small></header><div class="flush scroll" id="scanner" style="max-height:680px"></div></section>
+      <section class="card"><header><h2>Why the bot decided this</h2><small id="anT">pick a coin</small></header><div id="analysis"><div class="empty">Tap any coin in the list to see exactly why the bot bought it, is watching it, or skipped it.</div></div></section>
+    </div>
+  </div>
+
+  <!-- ===== HEALTH ===== -->
+  <div class="view" id="v-health"><section class="card"><header><h2>Is everything working?</h2></header><div class="sys" id="system"></div></section></div>
+
+  <!-- ===== ACTIVITY ===== -->
+  <div class="view" id="v-activity"><section class="card"><header><h2>What the bot has been doing</h2></header><div class="body log scroll" id="alerts" style="max-height:none"></div></section></div>
+
+  <!-- ===== HELP ===== -->
+  <div class="view" id="v-help"><section class="card"><header><h2>What do these words mean?</h2></header><div class="body"><dl class="kv">
+    <dt>SOL</dt><dd>The main coin of the Solana network. The bot buys and sells memecoins using SOL, so amounts are shown in SOL.</dd>
+    <dt>Practice mode</dt><dd>The bot uses real live prices but pretend money. Nothing real is bought or sold.</dd>
+    <dt>Total value</dt><dd>Spare cash plus what the coins it holds are worth right now.</dd>
+    <dt>Score</dt><dd>The bot's mark out of 100 for a coin. It only buys at the score shown under "The bot's rules", and only if nothing else is against it.</dd>
+    <dt>Scam check</dt><dd>Tests for known tricks, such as coins you can buy but not sell, or creators who can print more coins or take the money out.</dd>
+    <dt>Money in pool</dt><dd>The cash available to trade against. If it is small, or the creator can withdraw it, you may not be able to sell.</dd>
+    <dt>Coin's total value</dt><dd>The price multiplied by every coin that exists (often called market cap).</dd>
+    <dt>Loss limit</dt><dd>A price below the buy price where the bot sells automatically, so a small loss can't become a big one (often called a stop loss).</dd>
+    <dt>Profit target</dt><dd>A price where the bot sells part of what it holds to bank some profit.</dd>
+    <dt>Graduated</dt><dd>A new pump.fun coin starts with almost no money behind it. Once enough people have bought, its money moves into a normal trading pool. The bot spots that moment on the blockchain and starts watching the coin.</dd>
+    <dt>Finished trade</dt><dd>A coin the bot bought and has now completely sold. Its profit or loss is final and includes fees.</dd>
+    <dt>Price slip</dt><dd>How much worse the price it actually got was than the price it expected.</dd>
+    <dt>Top traders</dt><dd>Wallets whose own past trades show they make money. The bot notes when they buy or sell.</dd>
+  </dl></div></section></div>
+
+  <footer>Practice-mode results are simulations. Nothing here is financial advice or a promise of profit.</footer>
+</main>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=(v,d=2)=>v==null||isNaN(v)?"–":Number(v).toLocaleString("en-GB",{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=v=>{if(v==null||isNaN(v))return"–";const a=Math.abs(v);return(v<0?"-$":"$")+(a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e4?(a/1e3).toFixed(1)+"K":a.toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2}))};
+const usdS=v=>v==null||isNaN(v)?"–":(v>0?"+":"")+usd(v);
+const plus=(v,d=2,suf="")=>v==null||isNaN(v)?"–":(v>0?"+":v<0?"−":"")+num(Math.abs(v),d)+suf;
+const cls=v=>v>0?"pos":v<0?"neg":"dim";
+const sgn=(v,d=2,suf="")=>v==null||isNaN(v)?'<span class="dim">–</span>':`<span class="${cls(v)}">${plus(v,d,suf)}</span>`;
+const chip=(v,d=1,big)=>v==null||isNaN(v)?'<span class="chip">–</span>':`<span class="chip num ${v>0?"good":v<0?"bad":""}${big?" lg":""}">${v>0?"▲":v<0?"▼":""} ${plus(v,d,"%")}</span>`;
+const px=v=>v==null?"–":v===0?"0":Number(v).toExponential(3);
+const dur=s=>{if(s==null)return"–";s=Math.max(0,s);const m=Math.floor(s/60);return m>=1440?Math.floor(m/1440)+"d "+Math.floor(m%1440/60)+"h":m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m>=1?m+"m":Math.floor(s)+"s"};
+const ago=t=>t?dur(S.now-t)+" ago":"never";
+const clock=ts=>new Date(ts*1000).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+const when=ts=>new Date(ts*1000).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const toUsd=v=>S.overview.sol_usd&&v!=null?v*S.overview.sol_usd:null;
+const PALS=[["#c5f24b","#7ee081"],["#a78bfa","#f0abfc"],["#fbbf24","#fb923c"],["#67e8f9","#a78bfa"],["#fda4af","#fbbf24"],["#86efac","#67e8f9"]];
+// A coin's badge: its profile picture when the listing has one, with coloured initials underneath as the fallback.
+const av=(sym,sm,img)=>{const s=String(sym||"?").replace(/^\$/,"");let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;const p=PALS[h%PALS.length];
+  const pic=img&&/^https:\/\//.test(img)?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
+  return`<span class="av${sm?" sm":""}" style="background:linear-gradient(135deg,${p[0]},${p[1]})">${esc(s.slice(0,2).toUpperCase())}${pic}</span>`};
+const IC={up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>',
+  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M15 17H7V9" transform="rotate(90 12 12)"/></svg>',
+  cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.5l2.2 10.5h9.8L20 7H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>',
+  trend:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>',
+  wallet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z"/><path d="M16 14h.01"/></svg>',
+  swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>',
+  cup:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8"/></svg>'};
+let S=null,selEval=null,range=86400,view="home";
+async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"content-type":"application/json","x-memebot":"1"},body:JSON.stringify(body||{})});
+  if(r.status===401){location.href="/login";throw new Error("login")}return r.json()}
+// two-step buttons: first tap arms, second tap confirms. No blocking dialogs.
+function twoStep(btn,label,fn){const orig=btn.innerHTML;btn.addEventListener("click",async()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.classList.remove("armed");btn.innerHTML=orig;await fn();refresh()}
+  else{btn.dataset.armed=1;btn.classList.add("armed");btn.textContent="Tap again to confirm";setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.classList.remove("armed");btn.innerHTML=orig}},4000)}})}
+for(const id of["kill","kill2"])twoStep($(id),"",()=>api("/api/act/kill",{}));
+for(const id of["resume","resume2"])$(id).addEventListener("click",async()=>{await api("/api/act/resume",{});refresh()});
+
+/* ---------- navigation ---------- */
+const TITLES={home:"Dashboard",trades:"Trades",coins:"Coins checked",health:"Health",activity:"Activity",help:"Help"};
+function go(v){view=TITLES[v]?v:"home";document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="v-"+view));
+  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("title").textContent=TITLES[view];if(S)render();window.scrollTo(0,0)}
+addEventListener("hashchange",()=>go(location.hash.slice(1)));
+
+/* ---------- tiny charts ---------- */
+let gid=0;
+function spark(a,color){if(!a||a.length<2)return"";const W=100,H=40,lo=Math.min(...a),hi=Math.max(...a),sp=hi-lo||1,id="g"+(++gid);
+  const pts=a.map((v,i)=>[(i/(a.length-1)*W).toFixed(1),(3+(hi-v)/sp*(H-6)).toFixed(1)]);const d=pts.map((p,i)=>(i?"L":"M")+p[0]+" "+p[1]).join("");
+  return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${W} ${H}L0 ${H}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`}
+const dirColor=a=>!a||a.length<2?"#9b9baa":a[a.length-1]>=a[0]?"#34d399":"#ff6b6b";
+
+/* ---------- top + stat cards ---------- */
+function renderTop(){const o=S.overview,sy=S.system,m=$("mode"),live=sy.mode==="live";
+  m.textContent=live?(sy.live_armed?"REAL MONEY":"REAL MONEY · NOT SWITCHED ON"):"PRACTICE MODE · PRETEND MONEY";m.className="pill "+(live?"live":"practice");
+  const stale=Math.max(...Object.values(sy.loops).concat([0]))>180;
+  const st=sy.killed?["crit","Buying stopped"]:stale?["warn","Not responding"]:!o.can_open?["warn","Buying paused"]:["good","Running"];
+  $("run").innerHTML=`<span class="dot ${st[0]}"></span><span>${st[1]}</span>`;$("runDot").className="pulse "+st[0];$("runTxt").textContent=st[1];$("runTxt").className=st[0]==="good"?"pos":st[0]==="crit"?"neg":"";
+  $("solp").textContent=o.sol_usd?"1 SOL = $"+num(o.sol_usd):"SOL price unavailable";
+  for(const id of["resume","resume2"])$(id).hidden=!sy.killed;for(const id of["kill","kill2"])$(id).hidden=sy.killed;
+  $("healthBadge").hidden=!sy.providers.some(p=>p.ok===false);
+  let b="";
+  if(sy.killed)b+=`<div class="banner crit"><b>Buying is stopped.</b> The bot will not buy anything new. Coins it already holds are still protected by their loss limits. ${esc(sy.kill_reason)}</div>`;
+  if(sy.requested_mode==="live"&&!live)b+=`<div class="banner crit"><b>Real-money trading was requested but is OFF.</b> Running with pretend money instead. Missing: ${sy.mode_notes.map(esc).join("; ")}</div>`;
+  if(!sy.killed&&!o.can_open)b+=`<div class="banner"><b>The bot has paused buying to protect your balance:</b> ${o.risk_reasons.map(esc).join("; ")}</div>`;
+  $("banners").innerHTML=b;$("banners").style.display=b?"grid":"none"}
+
+function renderStats(){const o=S.overview,eq=S.equity.filter(p=>p[0]>=S.now-86400).map(p=>p[1]);
+  const card=(icon,label,big,sub,sp)=>`<section class="card stat"><label>${icon}${label}</label><b class="num">${big}</b><div class="sparkbox">${sp||""}</div><small class="num">${sub}</small></section>`;
+  const pl=o.total_pnl_sol,plc=pl>0?"#34d399":pl<0?"#ff6b6b":"#9b9baa";
+  $("stats").innerHTML=
+    card(IC.trend,"Total profit / loss",`<span class="${cls(o.total_pnl_pct)}">${plus(o.total_pnl_pct,2,"%")}</span>`,`${plus(pl,3)} SOL${o.sol_usd?" · "+usdS(toUsd(pl)):""}`,spark(eq,plc))
+   +card(IC.wallet,"Total value",o.sol_usd?usd(toUsd(o.equity_sol)):num(o.equity_sol,3)+" SOL",`${num(o.equity_sol,3)} SOL · today ${plus(o.day_pct,2,"%")}`,spark(eq,"#c5f24b"))
+   +card(IC.swap,"Finished trades",o.closed_positions,`${o.closed_today} today · ${o.active_positions} held now`,"")
+   +card(IC.cup,"Winning trades",o.win_rate==null?'<span class="dim">–</span>':num(o.win_rate*100,0)+"%",o.closed_positions?`${o.wins} won · ${o.losses} lost`:"no finished trades yet","")}
+
+/* ---------- main chart ---------- */
+const RANGES=[["1H",3600],["24H",86400],["7D",604800],["30D",2592000]];
+function renderRanges(){$("ranges").innerHTML=RANGES.map(([l,s])=>`<button class="${s===range?"on":""}" data-r="${s}">${l}</button>`).join("");
+  $("ranges").querySelectorAll("button").forEach(b=>b.onclick=()=>{range=+b.dataset.r;renderRanges();renderChart()})}
+function renderChart(){const box=$("chart");box.querySelectorAll("svg,.empty").forEach(e=>e.remove());const d=S.equity.filter(p=>p[0]>=S.now-range);
+  if(d.length<2){const e=document.createElement("div");e.className="empty";e.innerHTML="<b>Not enough history for this view yet</b>This chart fills in as the bot runs. Try a shorter time range.";box.appendChild(e);return}
+  const W=Math.max(320,box.clientWidth-28),H=box.clientWidth<520?210:270,L=60,R=10,T=12,B=26,xs=d.map(p=>p[0]),ys=d.map(p=>p[1]);
+  let lo=Math.min(...ys),hi=Math.max(...ys);if(hi-lo<1e-9){hi+=.01;lo-=.01}const pad=(hi-lo)*.14;lo-=pad;hi+=pad;
+  const X=t=>L+(t-xs[0])/(xs[xs.length-1]-xs[0]||1)*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let g="";for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="#22222c"/><text x="${L-8}" y="${y+4}" text-anchor="end" fill="#9b9baa" font-size="11">${v.toFixed(3)}</text>`}
+  const fmt=t=>{const D=new Date(t*1000);return range>86400?D.toLocaleDateString("en-GB",{day:"numeric",month:"short"}):clock(t)};
+  for(let i=0;i<=4;i++){const t=xs[0]+(xs[xs.length-1]-xs[0])*i/4;g+=`<text x="${X(t)}" y="${H-6}" text-anchor="${i===0?"start":i===4?"end":"middle"}" fill="#9b9baa" font-size="11">${fmt(t)}</text>`}
+  const path=d.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)).join(""),lx=X(xs[xs.length-1]),ly=Y(ys[ys.length-1]);
+  box.insertAdjacentHTML("afterbegin",`<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="Total value in SOL over time"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c5f24b" stop-opacity=".28"/><stop offset="1" stop-color="#c5f24b" stop-opacity="0"/></linearGradient><linearGradient id="stroke" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#c5f24b"/></linearGradient></defs>${g}<path d="${path}L${lx} ${H-B}L${L} ${H-B}Z" fill="url(#area)"/><path d="${path}" fill="none" stroke="url(#stroke)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${ly}" r="4.5" fill="#c5f24b" stroke="#121217" stroke-width="2"/><line id="cx" y1="${T}" y2="${H-B}" stroke="#63636f" stroke-dasharray="3 3" visibility="hidden"/><circle id="cd" r="5" fill="#c5f24b" stroke="#121217" stroke-width="2" visibility="hidden"/><rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" id="hit"/></svg>`);
+  const svg=box.querySelector("svg"),tip=$("tip"),cx=svg.querySelector("#cx"),cd=svg.querySelector("#cd");
+  const move=ev=>{const r=svg.getBoundingClientRect(),mx=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)/r.width*W;let bi=0,bd=1e9;d.forEach((p,i)=>{const dd=Math.abs(X(p[0])-mx);if(dd<bd){bd=dd;bi=i}});
+    const p=d[bi],x=X(p[0]),y=Y(p[1]);cx.setAttribute("x1",x);cx.setAttribute("x2",x);cx.setAttribute("visibility","visible");cd.setAttribute("cx",x);cd.setAttribute("cy",y);cd.setAttribute("visibility","visible");
+    tip.style.display="block";tip.innerHTML=`<b>${num(p[1],4)} SOL</b>${S.overview.sol_usd?" · "+usd(toUsd(p[1])):""}<br><span class="dim">${when(p[0])}</span>`;
+    const tx=x/W*r.width+14;tip.style.left=Math.min(Math.max(tx+12,8),r.width-tip.offsetWidth)+"px";tip.style.top="14px"};
+  const out=()=>{tip.style.display="none";cx.setAttribute("visibility","hidden");cd.setAttribute("visibility","hidden")};
+  const hit=svg.querySelector("#hit");hit.addEventListener("mousemove",move);hit.addEventListener("touchstart",move,{passive:true});hit.addEventListener("touchmove",move,{passive:true});svg.addEventListener("mouseleave",out)}
+
+/* ---------- dashboard panels ---------- */
+function renderHeld(){const p=S.positions;$("heldN").textContent=p.length?`${p.length} of ${S.rules.max_positions}`:"";
+  if(!p.length){$("held").innerHTML='<div class="empty"><b>Not holding any coins</b>The bot only buys when several separate checks all agree, so this is often empty.</div>';return}
+  $("held").innerHTML=p.map(x=>`<div class="item">${av(x.symbol,0,x.image)}<div class="grow"><div class="t">$${esc(x.symbol)}${x.status==="stuck"?' <span class="tag reject">cannot be sold</span>':""}</div><div class="s num">Bought ${num(x.size_sol,3)} SOL · ${sgn(x.pnl_sol,4)} SOL</div></div><div class="mini">${spark(x.spark,dirColor(x.spark))}</div>${chip(x.pnl_pct,1)}</div>`).join("")}
+
+function finTable(rows,full){if(!rows.length)return'<div class="empty"><b>No finished trades yet</b>When the bot sells a coin completely, its final profit or loss appears here.</div>';
+  return`<table><thead><tr><th>Coin</th><th>Result</th><th>Profit / loss</th><th>Put in</th><th>Got back</th>${full?"<th>Fees</th>":""}<th>Held for</th><th>Sold</th><th class="l">Trend</th>${full?'<th class="l">Why it sold</th>':""}</tr></thead><tbody>`
+  +rows.map(x=>`<tr${x.eval_id?` class="click" data-e="${x.eval_id}"`:""}><td><div class="coin">${av(x.symbol,1,x.image)}<div><b>$${esc(x.symbol)}</b><small>${x.pnl_sol>0?"Won":"Lost"}</small></div></div></td>
+   <td>${chip(x.pnl_pct,1,1)}</td><td><b class="${cls(x.pnl_sol)}">${plus(x.pnl_sol,4)} SOL</b>${S.overview.sol_usd?`<div class="dim" style="font-size:12px">${usdS(toUsd(x.pnl_sol))}</div>`:""}</td>
+   <td>${num(x.cost_sol,3)}</td><td>${num(x.proceeds_sol,3)}</td>${full?`<td class="dim">${num(x.fees_sol,4)}</td>`:""}<td>${dur(x.closed_at-x.opened_at)}</td><td class="dim">${when(x.closed_at)}</td>
+   <td class="l"><div style="width:84px;height:28px">${spark(x.spark,x.pnl_sol>0?"#34d399":"#ff6b6b")}</div></td>${full?`<td class="wrap"><div title="${esc(x.exit_reason||"")}">${esc(x.exit_reason||"")}</div></td>`:""}</tr>`).join("")+"</tbody></table>"}
+function wireFin(el){el.querySelectorAll("tr.click").forEach(tr=>tr.addEventListener("click",()=>{location.hash="coins";showAnalysis(+tr.dataset.e)}))}
+function renderFinished(){$("finHome").innerHTML=finTable(S.finished.slice(0,6),false);wireFin($("finHome"));if(view==="trades"){$("finAll").innerHTML=finTable(S.finished,true);wireFin($("finAll"))}}
+
+function renderTStats(){const o=S.overview,r=(l,v)=>`<div class="kvrow"><span>${l}</span><b class="num">${v}</b></div>`;
+  $("tstats").innerHTML=r("Buys and sells today",o.trades_today)+r("Profit banked today",`<span class="${cls(o.pnl_today_sol)}">${plus(o.pnl_today_sol,4)} SOL</span>`)
+   +r("Winning trades",o.closed_positions?`${o.wins} of ${o.closed_positions}`:"–")+r("Average result per trade",sgn(o.avg_pnl_pct,1,"%"))
+   +r("Best trade",sgn(o.best_pnl_pct,1,"%"))+r("Worst trade",sgn(o.worst_pnl_pct,1,"%"))
+   +r("Total traded",num(o.volume_sol,2)+" SOL")+r("Profit banked (all time)",`<span class="${cls(o.realised_pnl_sol)}">${plus(o.realised_pnl_sol,4)} SOL</span>`)
+   +r("Profit on coins held",`<span class="${cls(o.unrealised_pnl_sol)}">${plus(o.unrealised_pnl_sol,4)} SOL</span>`)}
+
+function renderRules(){const R=S.rules,r=(l,v)=>`<div class="kvrow"><span>${l}</span><b class="num">${v}</b></div>`;
+  $("rules").innerHTML=r("Buys when the score is at least",R.entry_score+" / 100")+r("Good signs that must agree",R.min_confirmations)
+   +r("Asks you before buying",R.manual_approval?"Yes":"No")+r("Biggest single buy",R.max_position_pct+"% of balance")
+   +r("Most it can lose on one trade","about "+R.risk_per_trade_pct+"% of balance")+r("Loss limit",`${R.min_stop_pct}–${R.max_stop_pct}% below buy price`)
+   +r("Profit taking",`${R.take_profit.length} steps: ${R.take_profit.map(t=>Math.round(t.fraction*100)+"%").join(", ")}`)
+   +r("Most coins held at once",R.max_positions)+r("Stops buying for the day after losing",R.max_daily_loss_pct+"%")+r("Longest it holds a coin",dur(R.max_hold_min*60))
+   +`<p class="note">These are set in <b>config.yaml</b>. Change them there, then restart the bot.</p>`}
+
+function renderRecent(){const t=S.trades.slice(0,7);if(!t.length){$("recent").innerHTML='<div class="empty"><b>Nothing yet</b>The bot has not bought or sold anything.</div>';return}
+  $("recent").innerHTML=t.map(x=>{const buy=x.side==="buy",g=x.pnl_sol>0;return`<div class="item"><span class="ico ${buy?"buy":g?"good":"bad"}">${buy?IC.cart:IC.up}</span><div class="grow"><div class="t">${buy?"Bought":"Sold"} $${esc(x.symbol)}</div><div class="s num">${buy?num(x.sol_amount,3)+" SOL":`<span class="${cls(x.pnl_sol)}">${plus(x.pnl_sol,4)} SOL${x.pnl_pct==null?"":" ("+plus(x.pnl_pct,1,"%")+")"}</span>`}</div></div><span class="dim" style="font-size:12.5px;white-space:nowrap">${ago(x.ts)}</span></div>`}).join("")}
+
+/* ---------- trades view ---------- */
+function renderPnl(){const P=S.overview.pnl,card=(label,hint,p)=>`<section class="card pnl ${p.sol>0?"up":p.sol<0?"down":""}"><label>${label}<small>${hint}</small></label>
+  <b class="num ${cls(p.sol)}">${plus(p.sol,4)} SOL</b><div class="sub num"><span class="${cls(p.pct)}">${plus(p.pct,2,"%")}</span>${S.overview.sol_usd?` <span class="dim">· ${usdS(toUsd(p.sol))}</span>`:""}</div>
+  <div class="foot num">Banked from sells: <span class="${cls(p.banked_sol)}">${plus(p.banked_sol,4)} SOL</span> · ${p.finished} finished trade${p.finished===1?"":"s"}</div></section>`;
+  $("pnl3").innerHTML=card("Profit / loss today","since midnight (UTC)",P.today)+card("This session",`since the bot last started, ${dur(S.now-P.session.since)} ago`,P.session)+card("All time","since the very start",P.all)}
+function renderPositions(){const p=S.positions;if(!p.length){$("positions").innerHTML='<div class="empty"><b>Not holding any coins</b>The bot only buys when several separate checks all agree, so this is often empty.</div>';return}
+  $("positions").innerHTML=`<table><thead><tr><th>Coin</th><th>Result so far</th><th>Profit / loss</th><th>Amount in</th><th>Bought at</th><th>Price now</th><th>Loss limit (sells at)</th><th class="l">Profit targets</th><th>Held for</th><th></th></tr></thead><tbody>`
+  +p.map(x=>`<tr><td><div class="coin">${av(x.symbol,1,x.image)}<div><b>$${esc(x.symbol)}</b>${x.status==="stuck"?'<small class="neg">cannot be sold</small>':""}</div></div></td><td>${chip(x.pnl_pct,1,1)}</td><td><b class="${cls(x.pnl_sol)}">${plus(x.pnl_sol,4)} SOL</b></td><td>${num(x.size_sol,3)} SOL</td><td>${px(x.entry_price)}</td><td>${px(x.price)}</td>
+  <td>${px(x.stop_price)} <span class="dim">(${num(x.stop_pct,1)}%${x.trail?", rises with price":""})</span></td><td class="l">${x.tp.map(t=>`<span class="tag ${t.done?"pass":""}">${t.done?"✔ ":""}+${num(t.gain_pct,0)}%</span>`).join(" ")}</td>
+  <td>${dur(S.now-x.opened_at)}</td><td><button class="btn sm" data-close="${x.id}">Sell now</button></td></tr>`).join("")+"</tbody></table>";
+  $("positions").querySelectorAll("[data-close]").forEach(b=>twoStep(b,"Sell now",()=>api("/api/act/close_position",{id:+b.dataset.close})))}
+
+function renderTrades(){const t=S.trades;if(!t.length){$("trades").innerHTML='<div class="empty"><b>Nothing yet</b>The bot has not bought or sold anything.</div>';return}
+  $("trades").innerHTML=`<table><thead><tr><th>Coin</th><th class="l">Action</th><th>Profit / loss</th><th>Amount</th><th>Price (SOL)</th><th>Fees</th><th>Price slip</th><th>Held for</th><th>When</th><th class="l">Why</th></tr></thead><tbody>`
+  +t.map(x=>`<tr><td><div class="coin">${av(x.symbol,1,x.image)}<b>$${esc(x.symbol)}</b></div></td><td class="l"><span class="tag ${x.side==="buy"?"":x.pnl_sol>0?"pass":"reject"}">${x.side==="buy"?"Bought":"Sold"}</span></td>
+  <td>${x.side==="sell"?`<b class="${cls(x.pnl_sol)}">${plus(x.pnl_sol,4)} SOL</b> ${x.pnl_pct==null?"":`<span class="${cls(x.pnl_pct)}">(${plus(x.pnl_pct,1,"%")})</span>`}`:'<span class="dim">–</span>'}</td>
+  <td>${num(x.sol_amount,4)} SOL</td><td>${px(x.price_sol)}</td><td class="dim">${num(x.fee_sol,5)}</td><td class="dim">${num(x.slippage_pct,2)}%</td><td>${x.held_s==null?"–":dur(x.held_s)}</td><td class="dim">${when(x.ts)}</td>
+  <td class="wrap"><div title="${esc(x.side==="buy"?(x.entry_reason||x.reason||""):x.reason)}">${esc(x.side==="buy"?"Bought because: "+(x.entry_reason||x.reason||""):x.reason)}</div></td></tr>`).join("")+"</tbody></table>"}
+
+/* ---------- live search bar ---------- */
+function renderSearch(id){const q=S.system.search,sy=S.system;if(!q){$(id).hidden=true;return}
+  const late=q.last_s==null||q.last_s>Math.max(90,q.every_s*5),big=n=>Number(n).toLocaleString("en-GB");
+  const state=sy.killed?["crit","Searching, but buying is stopped"]:late?["warn","Search is running behind"]:["good","Searching for coins now"];
+  const c=(n,l)=>`<span class="chip num"><b>${big(n)}</b> ${l}</span>`;
+  $(id).innerHTML=`<div class="who"><span class="pulse ${state[0]}"></span><div><b>${state[1]}</b><small class="num">${q.last_s==null?"first search starting…":`last looked ${dur(q.last_s)} ago · looks every ${Math.round(q.every_s)}s, all day`}</small></div></div>
+  <div class="chips">${q.analysing?`<span class="chip now">Checking $${esc(q.analysing)} now</span>`:""}${c(q.seen,"coins glanced at")}${c(q.passed,"worth a close look")}${c(q.analysed,"fully checked")}${q.queued?c(q.queued,"in the queue"):""}${c(q.waiting,"new coins being watched")}${q.graduates!=null?c(q.graduates,"graduations caught on the blockchain"):""}</div>`}
+
+/* ---------- coins checked ---------- */
+const DEC={ENTER:"BUY",WATCH:"WATCHING",REJECT:"SKIPPED"},SEC={PASS:"PASSED",WARN:"SOME CONCERNS",REJECT:"FAILED"},CLS={strong:"STRONG",potential:"MAYBE",weak:"WEAK",reject:"REJECTED"},
+ VIA={"new pool":"newly launched","trending pool":"trending now","paid boost":"paid advert","new profile":"new listing","smart money buy":"a top trader bought it","watch list":"already watching","scan":"search","spotted at launch":"spotted at launch","pump.fun graduate":"just graduated from pump.fun"};
+const scoreCell=s=>`<span class="score"><span class="bar"><i style="width:${Math.max(0,Math.min(100,s))}%"></i></span><b>${num(s,0)}</b></span>`;
+function renderScanner(){const rows=S.scanner;$("scanN").textContent=rows.length?`${rows.length} in the last 6 hours`:"";
+  if(!rows.length){const pf=S.system.prefilter;$("scanner").innerHTML=`<div class="empty"><b>Nothing worth a closer look yet</b>${pf.seen?`The bot glanced at ${pf.seen} coins and ${pf.passed} were worth checking properly.`:"The first search takes about a minute."}</div>`;return}
+  $("scanner").innerHTML=`<table><thead><tr><th>Coin</th><th>Score /100</th><th>Bot's decision</th><th>Scam check</th><th>Coin's total value</th><th>Money in pool</th><th>Traded (1h)</th><th>Price (1h)</th><th>Buys / sells (1h)</th><th>Age</th><th>Top traders</th><th class="l">How it was found</th></tr></thead><tbody>`
+  +rows.map(r=>`<tr class="click${r.eval_id===selEval?" sel":""}" data-e="${r.eval_id}"><td><div class="coin">${av(r.symbol,1,r.image)}<div><b>$${esc(r.symbol)}</b><small>${esc((r.name||"").slice(0,22))}</small></div></div></td>
+  <td>${scoreCell(r.score)}</td><td><span class="tag ${esc(r.decision.toLowerCase())}">${DEC[r.decision]||esc(r.decision)}</span></td>
+  <td><span class="tag ${esc((r.security||"").toLowerCase())}">${SEC[r.security]||"?"}</span> <span class="dim">${r.security_points==null?"":num(r.security_points,0)+"/15"}</span></td>
+  <td>${usd(r.market_cap)}</td><td>${usd(r.liquidity_usd)}</td><td>${usd(r.volume_h1)}</td><td>${sgn(r.chg_h1,1,"%")}</td>
+  <td>${r.buys_h1??"–"}/${r.sells_h1??"–"}</td><td>${dur(r.age_min*60)}</td><td>${r.smart_money==null?'<span class="dim">not tracked</span>':num(r.smart_money,0)+"/15"}</td><td class="l dim">${esc(VIA[r.via]||r.via)}</td></tr>`).join("")+"</tbody></table>";
+  $("scanner").querySelectorAll("tr.click").forEach(tr=>tr.addEventListener("click",()=>showAnalysis(+tr.dataset.e)))}
+
+const list=(a,empty)=>a&&a.length?"<ul>"+a.map(x=>`<li>${esc(x)}</li>`).join("")+"</ul>":`<div class="dim">${empty}</div>`;
+async function showAnalysis(id){selEval=id;if(S)renderScanner();const a=await api("/api/analysis/"+id);if(a.error)return;
+  const p=a.plan||{},sec=a.security||{},cats=(a.breakdown.categories||[]),names={liquidity:"Money in pool",volume_momentum:"Trading activity",holders:"Who owns it",smart_money:"Top traders",social:"Social media",technical:"Price charts",security:"Scam checks",market:"Overall market"};
+  const cat=n=>cats.find(c=>c.name===n)||{reasons:[]};
+  $("anT").textContent="$"+a.symbol+" · "+clock(a.ts);
+  $("analysis").innerHTML=`<div class="an">
+  <div class="verdict">${av(a.symbol,0,a.image)}<span class="big num">${num(a.score,0)}<small class="dim" style="font-size:14px;font-weight:500"> /100</small></span><span class="tag ${esc(a.classification)}">${CLS[a.classification]||esc(a.classification)}</span><span class="tag ${esc(a.decision.toLowerCase())}">${DEC[a.decision]||esc(a.decision)}</span></div>
+  <div><b>${esc(p.rationale||"")}</b></div>
+  <dl class="kv"><dt>How it was found</dt><dd>${esc(VIA[a.via]||a.via)}</dd><dt>Coin address</dt><dd style="font-size:12.5px">${esc(a.mint)}</dd>
+  <dt>Prediction</dt><dd>${a.ml_prob==null?"None yet. The bot is only using its fixed rules until it has learned from enough results":num(a.ml_prob*100,0)+"% chance of reaching the profit target before the loss limit, based on past results"}</dd>
+  <dt>Data available</dt><dd>${num(a.coverage,0)} of the 100 points could be checked with real data</dd></dl>
+  ${(a.breakdown.notes||[]).length?`<div class="banner">${a.breakdown.notes.map(esc).join(" ")}</div>`:""}
+  <div><h3>Where the points came from</h3>${cats.map(c=>`<div class="cat"><span>${names[c.name]||esc(c.name)}</span><span class="num">${c.status==="unavailable"?'<span class="dim">no data</span>':num(c.points,1)+" of "+c.max_points}</span><span class="bar"><i style="width:${c.status==="unavailable"?0:c.points/c.max_points*100}%"></i></span></div><p class="why">${c.reasons.map(esc).join(" · ")}${c.status==="estimated"?" (rough estimate)":""}</p>`).join("")}</div>
+  <div><h3>Good signs the bot found</h3>${list(p.confirmations,"None.")}</div>
+  <div><h3>What stopped it buying</h3>${list(p.blockers,"Nothing. It bought.")}</div>
+  <div><h3>Price chart: signs it may rise</h3>${list((a.ta.bullish||[]).slice(0,8),"None found.")}</div>
+  <div><h3>Price chart: signs it may fall</h3>${list((a.ta.bearish||[]).slice(0,8),"None found.")}</div>
+  <div><h3>Scam checks</h3>${sec.critical&&sec.critical.length?`<div class="neg">✖ Deal-breakers</div>${list(sec.critical,"")}`:""}${sec.warnings&&sec.warnings.length?`<div style="color:var(--warn)">⚠ Concerns</div>${list(sec.warnings,"")}`:""}${sec.passed&&sec.passed.length?`<div class="pos">✔ Passed</div>${list(sec.passed,"")}`:""}</div>
+  <div><h3>Top traders</h3><div>${cat("smart_money").reasons.map(esc).join(" ")}</div></div>
+  <div><h3>Social media</h3><div>${cat("social").reasons.map(esc).join(" · ")}</div></div>
+  <div><h3>Overall market</h3><div>${cat("market").reasons.map(esc).join(" ")}</div></div>
+  <div><h3>When the bot would sell</h3><ul><li>Loss limit: sell everything if the price drops ${num(p.stop_pct,1)}% below the buy price</li>${(p.take_profit||[]).map(t=>`<li>Sell ${num(t.fraction*100,0)}% of the coins when the price is up ${num(t.gain_pct,1)}%</li>`).join("")}<li>Keep the rest while it climbs, and sell if it falls back from its highest price</li><li>Sell straight away if ${a.exits.liquidity_drop_exit_pct}% of the money leaves the pool or a new scam warning appears</li><li>Sell if the price turns sharply down, top traders start selling, or after ${dur(a.exits.max_hold_min*60)}</li></ul></div></div>`;
+  if(innerWidth<1180)$("analysis").scrollIntoView({behavior:"smooth",block:"start"})}
+
+function renderAppr(){const a=S.approvals;$("apprS").hidden=!a.length;
+  $("appr").innerHTML=a.map(x=>`<div class="appr">${av(x.symbol,1,x.image)}<b>$${esc(x.symbol)}</b><span class="chip">score ${num(x.score,0)}</span><span class="num">${num(x.size_sol,3)} SOL</span><span class="dim">loss limit −${num(x.stop_pct,0)}%</span><span class="dim">offer ends in ${dur(x.expires-S.now)}</span><span class="sp"></span>
+  <button class="btn primary" data-a="approve" data-id="${x.id}">Yes, buy it</button><button class="btn" data-a="reject" data-id="${x.id}">No, skip it</button><div class="dim" style="flex-basis:100%;font-size:13px">${x.confirmations.map(esc).join(" · ")}</div></div>`).join("");
+  $("appr").querySelectorAll("button").forEach(b=>b.addEventListener("click",async()=>{await api("/api/act/"+b.dataset.a,{id:+b.dataset.id});refresh()}))}
+
+/* ---------- health ---------- */
+let sysExtra="";
+const PROV={"dexscreener":"Prices (DexScreener)","dexscreener-meta":"New listings (DexScreener)","geckoterminal":"New coins + price history (GeckoTerminal)","launches":"New coin launches (Solana blockchain)","rugcheck":"Scam reports (RugCheck)","solana-rpc":"Solana blockchain","jupiter":"Buy/sell prices (Jupiter)","helius":"Trader history (Helius)","x-api":"Social media (X)","telegram":"Telegram"},
+ LOOP={scanner:"Searching for coins",analyser:"Checking coins closely",monitor:"Watching coins it holds",tracker:"Recording prices",telegram:"Telegram messages",updater:"Looking for updates"},
+ ERR={"HTTP 429":"It asked us to slow down (too many requests). This is common on shared hosting and is not a fault. The bot keeps searching, tries this feed again every 30 seconds, and builds charts from its own recorded prices in the meantime."};
+function updRow(sy){const u=sy.update||{},v=esc(sy.version||"?");
+  const t=!u.on?`updates itself: off (${esc(u.why_off||"")})`:u.failed?`version ${esc(u.failed)} failed its checks, so it was not installed`:u.available?`version ${esc(u.available)} is ready: restart the server to install it`:u.error?`could not reach GitHub just now (${esc(u.error)}), will try again`:u.checked_s==null?"updates itself from GitHub":`up to date · checked ${dur(u.checked_s)} ago`;
+  return`<div class="row"><span class="dot ${!u.on?"":u.failed?"warn":u.available?"warn":"good"}"></span><span class="n">Version ${v}</span><small>${t}</small></div>`}
+function renderSystem(){const sy=S.system;
+  const prov=sy.providers.map(p=>{const st=p.ok===true?["good","working"]:p.ok===false?["crit","NOT WORKING"]:["","not used yet"];return`<div class="row"><span class="dot ${st[0]}"></span><span class="n">${esc(PROV[p.name]||p.name)}</span><small>${st[1]}${p.latency_ms!=null?" · "+p.latency_ms+"ms":""} · ${p.errors} failed of ${p.calls} · last worked ${ago(p.last_success)}</small></div>${p.ok===false&&p.last_error?`<div class="note neg" style="margin:0 0 8px 16px">${esc(ERR[p.last_error]||p.last_error)}</div>`:""}`}).join("");
+  const loops=Object.entries(sy.loops).map(([k,v])=>`<div class="row"><span class="dot ${v>180?"crit":"good"}"></span><span class="n">${esc(LOOP[k]||k)}</span><small>last ran ${dur(v)} ago</small></div>`).join("")||'<div class="dim">starting…</div>';
+  const opt=[["helius","Helius key","top-trader tracking is"],["x_api","X API token","social media checking is"],["telegram","Telegram","phone alerts are"],["jupiter_key","Jupiter key","faster prices are"]].map(([k,n,w])=>`<div class="row"><span class="dot ${sy.optional[k]?"good":""}"></span><span class="n">${n}</span><small>${sy.optional[k]?"connected":"not added, so "+w+" off"}</small></div>`).join("");
+  const ml=sy.ml,mv=ml.versions.map(v=>`<div class="row"><span class="n">v${v.id} <span class="tag ${v.status==="active"?"pass":v.status==="candidate"?"watch":""}">${({active:"in use",candidate:"not in use",retired:"retired"})[v.status]||esc(v.status)}</span></span><small>${v.metrics.beats_baseline?"better than guessing":"no better than guessing"} on ${v.n_test} coins it had never seen</small>${v.status==="candidate"?`<button class="btn sm" data-mlact="${v.id}">Start using it</button>`:""}</div>`).join("");
+  const ex=sy.execution;
+  $("system").innerHTML=`<div><h3>Where the bot gets its information</h3>${prov}</div>
+  <div><h3>The bot itself</h3>${loops}<div class="row"><span class="n">Running for</span><small>${dur(sy.uptime_s)}</small></div>${updRow(sy)}<div class="row"><span class="n">Rule set</span><small>${esc(S.strategy)}${S.manual_approval?" · asks you before buying":""}</small></div>
+  <div class="row"><span class="dot ${ex.last_error&&!ex.last_ok?"warn":"good"}"></span><span class="n">Buying and selling</span><small>${ex.orders} orders sent, ${ex.failures} did not go through</small></div>${ex.last_error?`<div class="note">Most recent order that did not go through: ${esc(ex.last_error)}</div>`:""}
+  <h3 style="margin-top:18px">Optional extras</h3>${opt}</div>
+  <div><h3>Learning from results</h3><div class="row"><span class="n">Results collected</span><small>${ml.labelled} of the ${ml.needed} needed before it can learn</small></div>${mv}
+  <p class="note">The bot follows each coin it scores to see what happened next. With enough results it can learn which signs really matter. It never uses what it learned unless you tell it to, and it can never change your safety limits.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="btn sm" id="mlTrain">Learn from results so far</button><button class="btn sm" id="bt">Test my settings on past data</button></div><div class="note" id="sysOut">${sysExtra}</div>
+  ${sy.mode==="live"?`<h3 style="margin-top:18px">Real-money trading</h3><div class="row"><span class="n">Wallet</span><small>${esc(sy.wallet||"")}</small></div>${sy.live_armed?'<button class="btn sm" id="disarm">Switch off real-money buying</button>':'<input type="text" id="armTxt" placeholder="Type: ARM LIVE TRADING"><button class="btn danger sm" id="arm" style="margin-top:8px">Switch on real-money buying</button>'}`:""}</div>`;
+  $("mlTrain").onclick=async()=>{const r=await api("/api/act/ml_train",{});sysExtra=r.ok?`Finished (version ${r.version}). ${r.metrics.beats_baseline?"Its predictions beat guessing on coins it had never seen.":"Its predictions were NO better than guessing, so don't use it."}`:esc(r.error);refresh()};
+  $("bt").onclick=async()=>{$("sysOut").textContent="Testing…";const r=await api("/api/act/backtest",{});sysExtra=`On past data these settings would have made ${r.trades} trades: overall ${num(r.total_return_pct,2)}%, worst dip ${num(r.max_drawdown_pct,2)}%, winners ${r.win_rate==null?"–":num(r.win_rate*100,0)+"%"}, ${r.worthless} coins went to zero. ${esc(r.warning||"")}`;refresh()};
+  $("system").querySelectorAll("[data-mlact]").forEach(b=>twoStep(b,"Start using it",()=>api("/api/act/ml_activate",{id:+b.dataset.mlact})));
+  if($("arm"))$("arm").onclick=async()=>{const r=await api("/api/act/arm_live",{confirm:$("armTxt").value});sysExtra=r.ok?"Real-money buying is now on.":esc(r.message);refresh()};
+  if($("disarm"))$("disarm").onclick=async()=>{await api("/api/act/disarm_live",{});refresh()}}
+
+function renderAlerts(){const ic={critical:"crit",warning:"warn",trade:"good",info:""};
+  $("alerts").innerHTML=S.alerts.map(a=>`<div class="row"><time>${clock(a.ts)}</time><span class="dot ${ic[a.level]||""}" style="margin-top:7px"></span><span class="msg">${esc(a.message)}</span></div>`).join("")||'<div class="empty">Nothing has happened yet.</div>'}
+
+/* ---------- refresh loop ---------- */
+const typing=()=>document.activeElement&&document.activeElement.id==="armTxt";
+let lastW=0;
+function render(){renderTop();
+  if(view==="home"){renderAppr();renderStats();renderSearch("scanHome");renderRanges();renderChart();renderHeld();renderFinished();renderTStats();renderRules();renderRecent()}
+  else if(view==="trades"){renderPnl();renderPositions();renderFinished();renderTrades()}
+  else if(view==="coins"){renderSearch("scanCoins");renderScanner()}
+  else if(view==="health"){if(!typing())renderSystem()}
+  else if(view==="activity")renderAlerts()}
+let busy=false;
+async function refresh(){if(busy)return;busy=true;try{S=await api("/api/state");render()}
+  catch(e){$("run").innerHTML='<span class="dot crit"></span><span>Can’t reach the bot</span>';$("runDot").className="pulse crit";$("runTxt").textContent="Can’t reach the bot"}finally{busy=false}}
+addEventListener("resize",()=>{if(S&&view==="home"&&Math.abs(innerWidth-lastW)>40){lastW=innerWidth;renderChart()}});
+go(location.hash.slice(1)||"home");refresh();setInterval(()=>{if(!document.querySelector("[data-armed]")&&!document.hidden)refresh()},3000);
+</script>
+</body>
+</html>

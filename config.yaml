@@ -1,0 +1,133 @@
+# ============================================================
+#  Memebot settings.  Everything here is safe to change.
+#  Secrets (API keys, wallet key, passwords) go in the .env file, NOT here.
+# ============================================================
+
+# "paper" = pretend money, real market data.  "live" = real money.
+# Live also needs LIVE_TRADING_CONFIRM in .env and arming from the dashboard.
+mode: paper
+
+capital:
+  starting_sol: 10.0          # paper balance to start with
+
+scan:
+  discovery_interval_s: 45    # how often to look for new tokens
+  monitor_interval_s: 12      # how often to check open positions
+  tracking_interval_s: 60     # how often to re-snapshot watched tokens
+  tracking_hours: 6           # how long a scored token stays on the watch list
+  max_evals_per_cycle: 6      # full analyses per discovery cycle (API rate limits)
+  reeval_minutes: 5           # re-score a watched token this often
+  rejected_reeval_minutes: 60
+
+filters:                      # cheap checks before any deep analysis
+  min_liquidity_usd: 20000
+  max_liquidity_usd: 5000000
+  min_age_min: 15
+  max_age_hours: 72
+  min_volume_h1_usd: 10000
+  min_txns_h1: 100
+  max_data_age_s: 45          # data older than this is "stale" and never traded on
+  max_price_divergence_pct: 8 # DexScreener price vs Jupiter quote price
+
+scoring:
+  weights:                    # must add up to 100
+    liquidity: 15
+    volume_momentum: 15
+    holders: 10
+    smart_money: 15
+    social: 10
+    technical: 15
+    security: 15
+    market: 5
+  thresholds: {strong: 80, potential: 65, weak: 45}
+  # "renormalise": categories with no data are left out and the rest scaled to 100.
+  # "zero": categories with no data count as 0 points (much stricter).
+  unavailable_policy: renormalise
+  min_coverage: 60            # at least this many of the 100 weight points must have real data
+
+strategy:
+  name: confirmed_momentum_v1
+  entry_score: 80
+  min_confirmations: 5
+  max_h1_pump_pct: 120        # don't chase: skip if already up this much in 1h
+  max_m5_pump_pct: 35
+  cooldown_min: 120           # wait this long before re-entering the same token
+  min_reward_risk: 1.8
+  manual_approval: false      # true = ask on dashboard/Telegram before every buy
+  approval_timeout_s: 180
+  ml_min_probability: 0.0     # only used when an ML model has been activated
+
+exits:
+  stop_atr_mult: 2.5          # stop distance = this x ATR (volatility)...
+  min_stop_pct: 8             # ...but never tighter than this
+  max_stop_pct: 22            # ...or wider than this
+  take_profit:                # r = multiples of the risk taken
+    - {r: 1.5, fraction: 0.35}
+    - {r: 3.0, fraction: 0.30}
+    - {r: 6.0, fraction: 0.20}
+  trail_activate_r: 1.0
+  trail_atr_mult: 3.0
+  trail_min_pct: 10
+  trail_max_pct: 30
+  max_hold_min: 360
+  liquidity_drop_exit_pct: 35
+  momentum_m5_drop_pct: 12
+  momentum_sell_buy_ratio: 2.0
+  security_recheck_min: 5
+  data_outage_exit_min: 5
+
+risk:
+  risk_per_trade_pct: 1.0     # % of the account lost if the stop is hit
+  max_position_pct: 5
+  max_exposure_pct: 30
+  max_positions: 4
+  max_daily_loss_pct: 4
+  max_weekly_drawdown_pct: 10
+  max_consecutive_losses: 4
+  loss_pause_hours: 12
+  max_slippage_bps: 300
+  max_price_impact_pct: 3
+  max_pool_share_pct: 1.0     # position can't exceed this % of pool liquidity
+  min_position_sol: 0.05
+
+execution:
+  priority_fee_sol: 0.0005
+  base_fee_sol: 0.000005
+  token_account_rent_sol: 0.00204
+  paper_extra_slippage_bps: 75
+  paper_fail_rate: 0.03       # share of paper orders that randomly "fail", like real ones do
+  honeypot_test_sol: 0.1
+  max_roundtrip_loss_pct: 12
+  warn_roundtrip_loss_pct: 6
+
+security:
+  reject_mint_authority: true
+  reject_freeze_authority: true
+  max_transfer_fee_pct: 1.0
+  top10_reject_pct: 50
+  top10_warn_pct: 30
+  top1_reject_pct: 25
+  top1_warn_pct: 12
+  insider_reject_pct: 20
+  lp_locked_reject_pct: 50
+  lp_locked_warn_pct: 90
+  min_holders: 150
+
+smart_money:
+  min_closed_trades: 10
+  good_wallet_score: 60
+  lookback_min: 180
+  wallets_per_cycle: 2
+  watchlist: []               # add wallet addresses here to track them
+
+ml:
+  min_samples: 300
+  horizon_min: 120
+  label_take_pct: 30
+  label_stop_pct: 15
+
+dashboard:
+  host: 127.0.0.1             # change to 0.0.0.0 only on a server, and set a strong password
+  port: 8787
+
+database: data/memebot.db
