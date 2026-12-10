@@ -877,3 +877,13 @@ def test_a_coin_traded_by_a_robot_is_not_bought():
     r = e.scan_cycle()[0]
     assert r["decision"].action == "REJECT" and not e.portfolio.open_positions()
     assert any("Fake-looking trading" in c for c in r["sec"].critical)
+
+
+def test_a_held_coin_is_sold_when_its_trading_turns_robot_made():
+    w, t, e = _entered()
+    assert e.portfolio.open_positions()
+    t.trades = [("buy", 2.0 + i % 3) for i in range(200)]
+    e.db.execute("UPDATE positions SET last_security_check=0")
+    e.monitor_cycle()
+    assert not e.portfolio.open_positions()
+    assert "Fake-looking trading" in e.db.one("SELECT exit_reason r FROM positions")["r"]

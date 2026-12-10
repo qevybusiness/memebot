@@ -649,6 +649,11 @@ class Engine:
             rep = self.security.scan(snap, sell_test=False)
             # only act on findings that are hard evidence, not on the report being unavailable
             critical = [c for c in rep.critical if "could not be verified" not in c and "decimals unknown" not in c]
+            # A coin the bot already holds is sold if its trading now looks robot-made. The chart-shape
+            # test is left out here: it is right about 99 times in 100, which is fine for refusing a
+            # buy but would add up to wrongly selling good coins when repeated every few minutes.
+            fake = self._robot_trades(snap)
+            critical += chart_check.check(snap, {}) + ([fake] if fake else [])
         sm = self.smart.activity_for(pos["mint"]) if self.smart.available else {}
         actions, upd = strategy.evaluate_exit(
             self.cfg, pos, price=price, liquidity_usd=liq, chg_m5=snap.price_change.get("m5") if snap else None,
