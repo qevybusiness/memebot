@@ -160,3 +160,10 @@ To publish a new version: raise the number in `memebot/VERSION` and push to the 
 
 **Dashboard button.** Send `/dashboard` (or press 🖥 Dashboard) in Telegram and the bot replies with a
 button that opens the dashboard. Set `DASHBOARD_URL` in `.env` if the address it works out is wrong.
+
+**Trading style.** Careful, Balanced or Aggressive: choose it on the dashboard's Health tab or with `/style` in
+Telegram. A style only changes how picky the bot is about what it buys. Scam checks, the loss limit on every
+trade and the daily and weekly loss limits are the same in every style.
+
+**Wallets tab.** Lists every trader the bot is watching, with each one's banked profit, win rate and the result
+of every coin they traded. Paste a wallet address there to follow it. Needs a Helius key.

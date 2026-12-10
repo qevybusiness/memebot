@@ -172,6 +172,7 @@ tbody tr.click:hover,tbody tr.sel{background:rgba(255,255,255,.03)}
 .tag.enter,.tag.pass,.tag.strong{background:var(--good-bg);color:var(--good)}
 .tag.watch,.tag.warn,.tag.potential{background:var(--warn-bg);color:var(--warn)}
 .tag.reject{background:var(--bad-bg);color:var(--bad)}
+tr.sel td{background:var(--raise)}
 .score{display:inline-flex;align-items:center;gap:8px}
 .bar{width:52px;height:5px;background:var(--raise);border-radius:99px;overflow:hidden;display:inline-block}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--violet),var(--accent));border-radius:99px}
@@ -232,6 +233,7 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 8px 0}
     <a href="#home" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></a>
     <a href="#trades" data-v="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg><span>Trades</span></a>
     <a href="#coins" data-v="coins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Coins checked</span></a>
+    <a href="#wallets" data-v="wallets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span>Wallets</span></a>
     <a href="#health" data-v="health"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Health</span><i class="badge" id="healthBadge" hidden>!</i></a>
     <a href="#activity" data-v="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><span>Activity</span></a>
     <a href="#help" data-v="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/></svg><span>Help</span></a>
@@ -287,6 +289,15 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 8px 0}
       <section class="card"><header><h2>Coins the bot has checked</h2><small id="scanN"></small></header><div class="flush scroll" id="scanner" style="max-height:680px"></div></section>
       <section class="card"><header><h2>Why the bot decided this</h2><small id="anT">pick a coin</small></header><div id="analysis"><div class="empty">Tap any coin in the list to see exactly why the bot bought it, is watching it, or skipped it.</div></div></section>
     </div>
+  </div>
+
+  <!-- ===== WALLETS ===== -->
+  <div class="view" id="v-wallets">
+    <section class="card"><header><h2>Traders the bot is watching</h2><small id="wlN"></small></header>
+      <div class="body" style="padding-bottom:0"><p class="note" id="wlHow" style="margin-top:0"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px"><input type="text" id="wlAdd" placeholder="Paste a Solana wallet address to follow it" style="flex:1;min-width:220px"><button class="btn sm" id="wlAddBtn">Follow</button></div><div class="note" id="wlMsg"></div></div>
+      <div class="flush scroll" id="wlList" style="max-height:460px"></div></section>
+    <section class="card" id="wlDetailCard" hidden><header><h2 id="wlT">Trader</h2><small id="wlSub"></small></header><div id="wlDetail"></div></section>
   </div>
 
   <!-- ===== HEALTH ===== -->
@@ -354,7 +365,7 @@ for(const id of["kill","kill2"])twoStep($(id),"",()=>api("/api/act/kill",{}));
 for(const id of["resume","resume2"])$(id).addEventListener("click",async()=>{await api("/api/act/resume",{});refresh()});
 
 /* ---------- navigation ---------- */
-const TITLES={home:"Dashboard",trades:"Trades",coins:"Coins checked",health:"Health",activity:"Activity",help:"Help"};
+const TITLES={home:"Dashboard",trades:"Trades",coins:"Coins checked",wallets:"Wallets",health:"Health",activity:"Activity",help:"Help"};
 function go(v){view=TITLES[v]?v:"home";document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="v-"+view));
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("title").textContent=TITLES[view];if(S)render();window.scrollTo(0,0)}
 addEventListener("hashchange",()=>go(location.hash.slice(1)));
@@ -566,8 +577,53 @@ function render(){renderTop();
   if(view==="home"){renderAppr();renderStats();renderSearch("scanHome");renderRanges();renderChart();renderHeld();renderFinished();renderTStats();renderRules();renderRecent()}
   else if(view==="trades"){renderPnl();renderPositions();renderFinished();renderTrades()}
   else if(view==="coins"){renderSearch("scanCoins");renderScanner()}
+  else if(view==="wallets")loadWallets()
   else if(view==="health"){if(!typing())renderSystem()}
   else if(view==="activity")renderAlerts()}
+/* ---------- wallets ---------- */
+let WL=null,WD=null,selW=null,wlAt=0,wdAt=0,wlBusy=false;
+const shortA=a=>a?a.slice(0,4)+"…"+a.slice(-4):"";
+const ext=(href,txt)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" style="color:var(--dim)">${txt}</a>`;
+const wTag=w=>w.source==="you"?'<span class="tag strong">you follow</span>':w.status==="tracked"?'<span class="tag pass">proven</span>':w.checked_at?'<span class="tag watch">being checked</span>':'<span class="tag">waiting to be checked</span>';
+const pctOf=v=>v==null?"–":num(v*100,0)+"%";
+async function loadWallets(force){if(wlBusy)return;const now=Date.now();
+  if(WL)renderWallets();
+  if(!force&&now-wlAt<10000&&(!selW||now-wdAt<10000))return;
+  wlBusy=true;try{if(force||now-wlAt>=10000){WL=await api("/api/wallets");wlAt=Date.now()}
+    if(selW&&(force||now-wdAt>=10000)){const d=await api("/api/wallet/"+encodeURIComponent(selW));wdAt=Date.now();if(d.error){selW=null;WD=null}else WD=d}
+    renderWallets()}catch(e){}finally{wlBusy=false}}
+function renderWallets(){const w=WL.wallets,r=WL.rules;
+  $("wlN").textContent=WL.total?`${WL.proven} proven · ${WL.total} watched`:"";
+  $("wlHow").innerHTML=!WL.on?"<b>Trader tracking is off.</b> It needs a Helius key in the .env file on the server."
+    :`When a coin the bot checked goes up 3x, the wallets that bought it early are added here to be checked. A trader counts as <b>proven</b> only after at least ${r.min_closed} finished trades with real profit (a score of ${r.good_score} or more). Proven traders buying a coin is one of the good signs the bot looks for. The bot never copies anyone's trades. It looks up ${r.per_look} wallets every ${dur(r.every_s)}, so new ones take a while to fill in.`;
+  if(!w.length){$("wlList").innerHTML=`<div class="empty"><b>No traders yet</b>${WL.on?"None have been found so far. This fills up on its own as coins the bot has checked take off, or you can paste a wallet address above to follow it.":"Add a Helius key to switch this on."}</div>`}
+  else $("wlList").innerHTML=`<table><thead><tr><th class="l">Trader</th><th>Score</th><th>Profit banked</th><th>Winning trades</th><th>Finished coins</th><th>Usual hold</th><th>Last trade</th></tr></thead><tbody>`
+    +w.map(x=>`<tr class="click${x.address===selW?" sel":""}" data-w="${esc(x.address)}"><td class="l"><div class="coin">${av(x.address.slice(0,2),1)}<div><b class="num">${esc(shortA(x.address))}</b><small>${wTag(x)}</small></div></div></td>
+      <td>${x.checked_at?num(x.score,0):'<span class="dim">–</span>'}</td><td>${x.closed?`<b class="${cls(x.pnl_sol)}">${plus(x.pnl_sol,2)} SOL</b>`:'<span class="dim">–</span>'}</td>
+      <td>${x.closed?pctOf(x.win_rate):'<span class="dim">–</span>'}</td><td>${x.checked_at?x.closed:'<span class="dim">–</span>'}</td><td>${x.closed?dur(x.avg_hold_min*60):'<span class="dim">–</span>'}</td><td class="dim">${x.last_trade?ago(x.last_trade):"–"}</td></tr>`).join("")+"</tbody></table>";
+  $("wlList").querySelectorAll("tr.click").forEach(tr=>tr.addEventListener("click",()=>{selW=tr.dataset.w;WD=null;wdAt=0;renderWallets();loadWallets(true)}));
+  $("wlDetailCard").hidden=!selW;if(!selW)return;
+  $("wlT").textContent="Trader "+shortA(selW);
+  if(!WD||WD.wallet.address!==selW){$("wlSub").textContent="";$("wlDetail").innerHTML='<div class="empty">Loading…</div>';return}
+  const x=WD.wallet,P=WD.positions;
+  $("wlSub").innerHTML=`${wTag(x)} &nbsp;${x.checked_at?"checked "+ago(x.checked_at):"not checked yet"}`;
+  const tile=(label,val,c)=>`<div class="stat card" style="box-shadow:none;display:block"><small style="display:block;margin-bottom:4px">${label}</small><b class="${c||""}" style="display:block">${val}</b></div>`;
+  const ST={holding:["watch","still holding"],"part sold":["watch","part sold"],sold:["","sold"],unknown:["","bought before tracking"]};
+  const coin=p=>`<div class="coin">${av(p.symbol||p.mint.slice(0,2),1,p.image)}<div><b>${p.symbol?"$"+esc(p.symbol):esc(shortA(p.mint))}</b><small>${ext("https://dexscreener.com/solana/"+p.mint,"chart ↗")}</small></div></div>`;
+  $("wlDetail").innerHTML=`<div class="body"><div class="note num" style="margin-top:0;overflow-wrap:anywhere">${esc(x.address)} &nbsp;${ext("https://solscan.io/account/"+x.address,"view on Solscan ↗")}</div>
+    <div class="grid stats" style="margin:14px 0">${tile("Profit banked",x.closed?plus(x.pnl_sol,2)+" SOL":"–",x.closed?cls(x.pnl_sol):"")}${tile("Winning trades",x.closed?pctOf(x.win_rate):"–")}${tile("Finished coins",x.closed)}${tile("Return on money used",x.closed?plus(x.roi*100,0,"%"):"–",x.closed?cls(x.roi):"")}
+    ${tile("Wins vs losses",x.closed?(x.profit_factor>=10?"10x+":num(x.profit_factor,1)+"x"):"–")}${tile("Usual hold",x.closed?dur(x.avg_hold_min*60):"–")}${tile("Coins held now",WD.open)}${tile("Held coins, up or down",WD.priced?plus(WD.unrealised_sol,2)+" SOL":"–",WD.priced?cls(WD.unrealised_sol):"")}</div>
+    <p class="note">Profit is worked out from this wallet's own buys and sells that the bot has seen (about its last 100 swaps, then every new one). "Wins vs losses" is SOL won divided by SOL lost. "Held coins, up or down" only counts coins the bot has a recent price for (${WD.priced} of ${WD.open}).</p>
+    <button class="btn sm" id="wlDrop">Stop watching this wallet</button></div>
+    <div class="flush scroll" style="max-height:520px">${P.length?`<table><thead><tr><th class="l">Coin</th><th>Status</th><th>Put in</th><th>Got back</th><th>Profit / loss</th><th>Still holding</th><th>Buys / sells</th><th>Last trade</th></tr></thead><tbody>`
+      +P.map(p=>`<tr><td class="l">${coin(p)}</td><td><span class="tag ${ST[p.status][0]}">${ST[p.status][1]}</span></td><td>${num(p.bought_sol,2)}</td><td>${num(p.sold_sol,2)}</td>
+        <td>${p.realised_pct==null?'<span class="dim">–</span>':`<b class="${cls(p.realised_sol)}">${plus(p.realised_sol,2)} SOL</b><div style="font-size:12px" class="${cls(p.realised_pct)}">${plus(p.realised_pct,0,"%")}</div>`}</td>
+        <td>${p.status==="holding"||p.status==="part sold"?(p.unrealised_sol==null?`<span class="dim">${num(p.cost_left,2)} SOL in</span>`:`${num(p.value_sol,2)} SOL<div style="font-size:12px" class="${cls(p.unrealised_sol)}">${plus(p.unrealised_sol,2)} SOL</div>`):'<span class="dim">–</span>'}</td>
+        <td class="dim">${p.buys} / ${p.sells}</td><td class="dim">${ago(p.last_ts)}</td></tr>`).join("")+"</tbody></table>":'<div class="empty"><b>No trades seen yet</b>This wallet has not been looked up yet, or has made no simple buys or sells recently.</div>'}</div>
+    ${WD.recent.length?`<div class="body"><h3 style="margin:4px 0 8px">Latest buys and sells</h3>${WD.recent.slice(0,30).map(t=>`<div class="row"><span class="tag ${t.side==="buy"?"pass":"reject"}">${t.side==="buy"?"bought":"sold"}</span><span class="n">${t.symbol?"$"+esc(t.symbol):esc(shortA(t.mint))}</span><small class="num">${num(t.sol,3)} SOL · ${when(t.ts)} · ${ext("https://solscan.io/tx/"+t.sig,"proof ↗")}</small></div>`).join("")}</div>`:""}`;
+  if($("wlDrop"))twoStep($("wlDrop"),"",async()=>{await api("/api/act/unfollow_wallet",{address:selW});selW=null;WD=null;wlAt=0;loadWallets(true)})}
+$("wlAddBtn").addEventListener("click",async()=>{const a=$("wlAdd").value.trim();if(!a)return;const r=await api("/api/act/follow_wallet",{address:a});$("wlMsg").textContent=r.message||"";if(r.ok){$("wlAdd").value="";selW=a;WD=null;wlAt=0;wdAt=0;loadWallets(true)}});
+
 let busy=false;
 async function refresh(){if(busy)return;busy=true;try{S=await api("/api/state");render()}
   catch(e){$("run").innerHTML='<span class="dot crit"></span><span>Can’t reach the bot</span>';$("runDot").className="pulse crit";$("runTxt").textContent="Can’t reach the bot"}finally{busy=false}}
