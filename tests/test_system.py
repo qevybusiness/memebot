@@ -216,6 +216,8 @@ def test_telegram_trade_messages_are_formatted_and_carry_a_chart():
         assert any("BOUGHT $&lt;b&gt;X" in c for c in caps) and any("SOLD $&lt;b&gt;X" in c for c in caps)
         assert all(p[:4] == b"\x89PNG" and len(p) > 5000 for _, _, p in sent)
         assert all(f["parse_mode"] == "HTML" and "pretend money" in f["caption"] for _, f, _ in sent)
+        url = f"https://dexscreener.com/solana/{t.mint}"            # every buy and sell has a button that opens the chart
+        assert all(json.loads(f["reply_markup"])["inline_keyboard"][0][0].get("url") == url for _, f, _ in sent)
 
 
 def test_messages_escape_and_plain_fallback():

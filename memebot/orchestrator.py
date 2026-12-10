@@ -153,12 +153,12 @@ class Engine:
 
     # ------------------------------------------------------------------ utilities
     def alert(self, level: str, kind: str, msg: str, notify: bool = True, rich: str | None = None,
-              photo: bytes | None = None) -> None:
+              photo: bytes | None = None, link: tuple[str, str] | None = None) -> None:
         """Log to the dashboard, and optionally message Telegram. `rich` is the formatted Telegram
         wording (with an optional picture); without it the plain message is sent with an icon."""
         self.db.alert(level, kind, msg)
         if notify:
-            self.notifier.send(rich or messages.alert(level, msg), photo=photo)
+            self.notifier.send(rich or messages.alert(level, msg), photo=photo, link=link)
 
     # ------------------------------------------------------------------ helpers for messages
     @property
@@ -189,6 +189,11 @@ class Engine:
         r = self.db.one("SELECT COALESCE(NULLIF(market_cap, 0), fdv) mc, price_sol p FROM snapshots WHERE mint=? AND price_sol>0 "
                         "AND COALESCE(NULLIF(market_cap, 0), fdv)>0 ORDER BY ts DESC LIMIT 1", (mint,))
         return r["mc"] * price_sol / r["p"] if r else None
+
+    @staticmethod
+    def chart_link(mint: str) -> tuple[str, str]:
+        """A Telegram button that opens the coin's live chart on DexScreener."""
+        return ("📈 View chart on DexScreener", f"https://dexscreener.com/solana/{mint}")
 
     def live_armed(self) -> bool:
         return self.mode != "live" or bool(self.db.get_setting("live_armed", False))
@@ -499,7 +504,8 @@ class Engine:
         self.alert("trade", "buy", f"BOUGHT {sym}{' (practice)' if self.practice else ''}: spent {fill.sol_amount:.3f} SOL. Score {p.get('score', 0):.0f}. "
                                    f"Will sell automatically if it drops {p['stop_pct']:.0f}%.",
                    rich=messages.bought(reasons=p.get("confirmations", []), **facts),
-                   photo=self._picture(cards.buy_card, prices=chart or self._recorded_prices(mint, time.time() - 3 * 3600), **facts))
+                   photo=self._picture(cards.buy_card, prices=chart or self._recorded_prices(mint, time.time() - 3 * 3600), **facts),
+                   link=self.chart_link(mint))
         return True
 
     def process_approvals(self) -> None:
@@ -550,7 +556,8 @@ class Engine:
                                           reason=action.reason, balance_sol=self.portfolio.equity(), practice=self.practice, **mcs),
                        photo=self._picture(cards.sell_card, symbol=sym, prices=prices, entry_price=pos["entry_price_sol"], pnl_sol=res,
                                            pnl_pct=pct, pnl_usd=self._usd(res), cost_sol=row["cost_sol"], back_sol=row["proceeds_sol"],
-                                           held_s=now - pos["opened_at"], practice=self.practice, **mcs))
+                                           held_s=now - pos["opened_at"], practice=self.practice, **mcs),
+                       link=self.chart_link(pos["mint"]))
         else:
             cost_share = fill.sol_amount - fill.fee_sol - pnl
             pct = pnl / cost_share * 100 if cost_share > 0 else None
@@ -559,7 +566,7 @@ class Engine:
                                                reason=action.reason, practice=self.practice, **mcs),
                        photo=self._picture(cards.sell_card, symbol=sym, prices=prices, entry_price=pos["entry_price_sol"], pnl_sol=pnl,
                                            pnl_pct=pct or 0.0, pnl_usd=self._usd(pnl), cost_sol=max(cost_share, 0.0),
-                                           back_sol=fill.sol_amount, held_s=now - pos["opened_at"], practice=self.practice, partial=True, **mcs))
+                                           back_sol=fill.sol_amount, held_s=now - pos["opened_at"], practice=self.practice, partial=True, **mcs), link=self.chart_link(pos["mint"]))
         return True
 
     def _fallback_price(self, pos: dict[str, Any]) -> float | None:
