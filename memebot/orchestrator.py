@@ -398,21 +398,36 @@ class Engine:
         return result
 
     # ------------------------------------------------------------------ entries
+    def _outcome(self, eval_id: int | None, state: str, text: str) -> None:
+        """Write down what actually happened after a 'buy' decision, so the dashboard never shows a
+        buy that did not take place. state: bought | waiting | held."""
+        row = self.db.one("SELECT decision_json FROM evaluations WHERE id=?", (eval_id,)) if eval_id else None
+        if not row:
+            return
+        d = json.loads(row["decision_json"] or "{}")
+        d.update(outcome=state, outcome_text=text)
+        self.db.execute("UPDATE evaluations SET decision_json=? WHERE id=?", (json.dumps(d), eval_id))
+
+    def _held(self, eval_id: int | None, sym: str, why: str, level: str, cat: str) -> bool:
+        self.alert(level, cat, f"{sym}: wanted to buy but did not. Reason: {why}", notify=False)
+        self._outcome(eval_id, "held", "Not bought: " + why)
+        return False
+
     def try_enter(self, r: dict[str, Any]) -> None:
         snap, dec, sec = r["snap"], r["decision"], r["sec"]
         if not self.live_armed():
-            self.alert("info", "entry", f"{snap.symbol}: signal ignored, live trading is not armed", notify=False)
+            self._held(r["eval_id"], snap.symbol, "real-money buying is switched off", "info", "entry")
             return
         rs = self.risk.status()
         if not rs["can_open"]:
-            self.alert("info", "risk", f"{snap.symbol}: wanted to buy but held back. {rs['reasons'][0]}", notify=False)
+            self._held(r["eval_id"], snap.symbol, rs["reasons"][0], "info", "risk")
             return
         if not self.sol_usd:
-            self.alert("warning", "data", f"{snap.symbol}: no SOL price, entry skipped", notify=False)
+            self._held(r["eval_id"], snap.symbol, "the price of SOL could not be read", "warning", "data")
             return
         size, notes = self.risk.size(dec.stop_pct, snap.liquidity_usd, self.sol_usd)
         if size <= 0:
-            self.alert("info", "risk", f"{snap.symbol}: {notes[-1]}", notify=False)
+            self._held(r["eval_id"], snap.symbol, notes[-1], "info", "risk")
             return
         payload = {"mint": snap.mint, "symbol": snap.symbol, "size_sol": size, "stop_pct": dec.stop_pct, "tps": dec.take_profit,
                    "decimals": sec.decimals, "atr_pct": r["ta"].get("atr_pct"), "eval_id": r["eval_id"],
@@ -428,19 +443,20 @@ class Engine:
             self.notifier.send(messages.approval(symbol=snap.symbol, score=r["score"].total, size_sol=size, stop_pct=dec.stop_pct,
                                                  reasons=dec.confirmations),
                                buttons=[("✅ Yes, buy it", f"approve:{aid}"), ("❌ No, skip it", f"reject:{aid}")])
+            self._outcome(r["eval_id"], "waiting", "Waiting for you to say yes or no")
             return
         self.execute_entry(payload)
 
     def execute_entry(self, p: dict[str, Any]) -> bool:
         mint, sym = p["mint"], p["symbol"]
+        eid = p.get("eval_id")
         if self.risk.killed or not self.live_armed():
-            return False
+            return self._held(eid, sym, "buying is stopped", "info", "entry")
         if self.portfolio.holds(mint):
-            return False
+            return self._held(eid, sym, "the bot already holds this coin", "info", "entry")
         rs = self.risk.status()
         if not rs["can_open"]:
-            self.alert("info", "risk", f"{sym}: wanted to buy but held back. {rs['reasons'][0]}", notify=False)
-            return False
+            return self._held(eid, sym, rs["reasons"][0], "info", "risk")
         # Always trade on a fresh price: re-read the market right before sending the order.
         try:
             self.refresh_market()
@@ -448,14 +464,12 @@ class Engine:
         except ProviderError:
             snap = None
         if not snap or not snap.price_sol or snap.data_age_s() > self.cfg.filters.max_data_age_s:
-            self.alert("warning", "data", f"{sym}: no fresh price at execution time, trade cancelled", notify=False)
-            return False
+            return self._held(eid, sym, "no up-to-date price was available at the moment of buying", "warning", "data")
         if snap.price_sol > p["ref_price_sol"] * 1.08:
-            self.alert("info", "entry", f"{sym}: price ran {(snap.price_sol / p['ref_price_sol'] - 1) * 100:.0f}% since the signal, not chasing", notify=False)
-            return False
+            return self._held(eid, sym, f"the price jumped {(snap.price_sol / p['ref_price_sol'] - 1) * 100:.0f}% in the seconds before buying, "
+                                         "so the bot did not chase it", "info", "entry")
         if snap.liquidity_usd < self.cfg.filters.min_liquidity_usd:
-            self.alert("warning", "entry", f"{sym}: liquidity dropped before entry, trade cancelled", notify=False)
-            return False
+            return self._held(eid, sym, "the money in its pool dropped just before buying", "warning", "entry")
         key = f"buy:{mint}:{p['eval_id']}"
         if self.db.one("SELECT 1 x FROM trades WHERE idempotency_key=?", (key,)):
             return False
@@ -463,11 +477,11 @@ class Engine:
         if not fill.ok:
             if fill.fee_sol:
                 self.portfolio.charge_fee(fill.fee_sol)
-            self.alert("warning", "execution", f"{sym}: tried to buy but the order did not go through ({fill.error})", notify=False)
-            return False
+            return self._held(eid, sym, f"the order did not go through ({fill.error})", "warning", "execution")
         self.portfolio.open(fill, symbol=sym, decimals=p["decimals"], stop_pct=p["stop_pct"], tps=p["tps"],
                             liquidity_usd=snap.liquidity_usd, atr_pct=p.get("atr_pct"), evaluation_id=p["eval_id"],
                             strategy=self.cfg.strategy.name, reason="; ".join(p.get("confirmations", [])[:6]), key=key)
+        self._outcome(eid, "bought", f"Bought with {fill.sol_amount:.3f} SOL")
         targets = [t["gain_pct"] for t in p.get("tps") or [] if t.get("gain_pct") is not None]
         facts = dict(symbol=sym, spent_sol=fill.sol_amount, spent_usd=self._usd(fill.sol_amount), score=p.get("score", 0),
                      stop_pct=p["stop_pct"], targets=targets, practice=self.practice)

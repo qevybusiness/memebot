@@ -806,3 +806,27 @@ def test_dashboard_requires_login_when_password_is_set_and_never_leaks_secrets()
     for _ in range(8):
         _http(app, "POST", "/login", body=b"password=guess")
     assert _http(app, "POST", "/login", body=b"password=s3cret-pass")[0] == 429   # brute-force lockout
+
+
+# ----------------------------------------------------------------------------- what happened after "buy"
+def _plan(e, mint):
+    return json.loads(e.db.one("SELECT decision_json FROM evaluations WHERE mint=? ORDER BY id DESC", (mint,))["decision_json"])
+
+
+def test_a_real_buy_is_marked_as_bought_on_the_coin():
+    w, t, e = _entered()
+    assert _plan(e, t.mint)["outcome"] == "bought"
+
+
+def test_a_buy_that_was_held_back_says_so_and_gives_the_reason():
+    w = World()
+    t = w.add(1)
+    e = make_engine(w)
+    e.risk.kill("test")
+    e.scan_cycle()
+    assert not e.portfolio.open_positions()
+    plan = _plan(e, t.mint)
+    assert plan["action"] == "ENTER" and plan["outcome"] == "held" and plan["outcome_text"].startswith("Not bought: ")
+    row = next(r for r in json.loads(_http(create_app(e), "GET", "/api/state")[2])["scanner"] if r["mint"] == t.mint)
+    assert row["outcome"] == "held" and "stopped" in row["outcome_text"]
+

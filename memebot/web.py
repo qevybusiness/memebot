@@ -131,6 +131,7 @@ def create_app(engine: Engine) -> Starlette:
             snap = json.loads(r["snapshot_json"] or "{}")
             sec = json.loads(r["security_json"] or "{}")
             br = json.loads(r["breakdown_json"] or "{}")
+            plan = json.loads(r["decision_json"] or "{}")
             cats = {c["name"]: c for c in br.get("categories", [])}
             tx = (snap.get("txns") or {}).get("h1") or {}
             sm = cats.get("smart_money", {})
@@ -140,7 +141,8 @@ def create_app(engine: Engine) -> Starlette:
                         "market_cap": r["market_cap"], "liquidity_usd": r["liquidity_usd"], "volume_h1": (snap.get("volume") or {}).get("h1"),
                         "chg_h1": (snap.get("price_change") or {}).get("h1"), "buys_h1": tx.get("buys"), "sells_h1": tx.get("sells"),
                         "age_min": r["age_min"], "score": r["total_score"], "classification": r["classification"],
-                        "decision": r["decision"], "coverage": r["coverage"], "security": sec.get("verdict"),
+                        "decision": r["decision"], "outcome": plan.get("outcome"), "outcome_text": plan.get("outcome_text"),
+                        "coverage": r["coverage"], "security": sec.get("verdict"),
                         "security_points": cats.get("security", {}).get("points"),
                         "smart_money": None if sm.get("status") == "unavailable" else sm.get("points"), "via": r["discovered_via"]})
         return out

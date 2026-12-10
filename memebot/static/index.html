@@ -483,14 +483,15 @@ function renderSearch(id){const q=S.system.search,sy=S.system;if(!q){$(id).hidde
   <div class="chips">${q.analysing?`<span class="chip now">Checking $${esc(q.analysing)} now</span>`:""}${c(q.seen,"coins glanced at")}${c(q.passed,"worth a close look")}${c(q.analysed,"fully checked")}${q.queued?c(q.queued,"in the queue"):""}${c(q.waiting,"new coins being watched")}${q.graduates!=null?c(q.graduates,"graduations caught on the blockchain"):""}</div>`}
 
 /* ---------- coins checked ---------- */
-const DEC={ENTER:"BUY",WATCH:"WATCHING",REJECT:"SKIPPED"},SEC={PASS:"PASSED",WARN:"SOME CONCERNS",REJECT:"FAILED"},CLS={strong:"STRONG",potential:"MAYBE",weak:"WEAK",reject:"REJECTED"},
+const DEC={ENTER:"WANTED TO BUY",WATCH:"WATCHING",REJECT:"SKIPPED"},OUT={bought:["BOUGHT","enter"],waiting:["WAITING FOR YOU","watch"],held:["NOT BOUGHT","warn"]},
+ decTag=(d,o,t)=>{const x=d==="ENTER"&&OUT[o];return x?`<span class="tag ${x[1]}" title="${esc(t||"")}">${x[0]}</span>`:`<span class="tag ${esc(d.toLowerCase())}">${DEC[d]||esc(d)}</span>`},SEC={PASS:"PASSED",WARN:"SOME CONCERNS",REJECT:"FAILED"},CLS={strong:"STRONG",potential:"MAYBE",weak:"WEAK",reject:"REJECTED"},
  VIA={"new pool":"newly launched","trending pool":"trending now","paid boost":"paid advert","new profile":"new listing","smart money buy":"a top trader bought it","watch list":"already watching","scan":"search","spotted at launch":"spotted at launch","pump.fun graduate":"just graduated from pump.fun"};
 const scoreCell=s=>`<span class="score"><span class="bar"><i style="width:${Math.max(0,Math.min(100,s))}%"></i></span><b>${num(s,0)}</b></span>`;
 function renderScanner(){const rows=S.scanner;$("scanN").textContent=rows.length?`${rows.length} in the last 6 hours`:"";
   if(!rows.length){const pf=S.system.prefilter;$("scanner").innerHTML=`<div class="empty"><b>Nothing worth a closer look yet</b>${pf.seen?`The bot glanced at ${pf.seen} coins and ${pf.passed} were worth checking properly.`:"The first search takes about a minute."}</div>`;return}
   $("scanner").innerHTML=`<table><thead><tr><th>Coin</th><th>Score /100</th><th>Bot's decision</th><th>Scam check</th><th>Coin's total value</th><th>Money in pool</th><th>Traded (1h)</th><th>Price (1h)</th><th>Buys / sells (1h)</th><th>Age</th><th>Top traders</th><th class="l">How it was found</th></tr></thead><tbody>`
   +rows.map(r=>`<tr class="click${r.eval_id===selEval?" sel":""}" data-e="${r.eval_id}"><td><div class="coin">${av(r.symbol,1,r.image)}<div><b>$${esc(r.symbol)}</b><small>${esc((r.name||"").slice(0,22))}</small></div></div></td>
-  <td>${scoreCell(r.score)}</td><td><span class="tag ${esc(r.decision.toLowerCase())}">${DEC[r.decision]||esc(r.decision)}</span></td>
+  <td>${scoreCell(r.score)}</td><td>${decTag(r.decision,r.outcome,r.outcome_text)}</td>
   <td><span class="tag ${esc((r.security||"").toLowerCase())}">${SEC[r.security]||"?"}</span> <span class="dim">${r.security_points==null?"":num(r.security_points,0)+"/15"}</span></td>
   <td>${usd(r.market_cap)}</td><td>${usd(r.liquidity_usd)}</td><td>${usd(r.volume_h1)}</td><td>${sgn(r.chg_h1,1,"%")}</td>
   <td>${r.buys_h1??"–"}/${r.sells_h1??"–"}</td><td>${dur(r.age_min*60)}</td><td>${r.smart_money==null?'<span class="dim">not tracked</span>':num(r.smart_money,0)+"/15"}</td><td class="l dim">${esc(VIA[r.via]||r.via)}</td></tr>`).join("")+"</tbody></table>";
@@ -502,8 +503,8 @@ async function showAnalysis(id){selEval=id;if(S)renderScanner();const a=await ap
   const cat=n=>cats.find(c=>c.name===n)||{reasons:[]};
   $("anT").textContent="$"+a.symbol+" · "+clock(a.ts);
   $("analysis").innerHTML=`<div class="an">
-  <div class="verdict">${av(a.symbol,0,a.image)}<span class="big num">${num(a.score,0)}<small class="dim" style="font-size:14px;font-weight:500"> /100</small></span><span class="tag ${esc(a.classification)}">${CLS[a.classification]||esc(a.classification)}</span><span class="tag ${esc(a.decision.toLowerCase())}">${DEC[a.decision]||esc(a.decision)}</span></div>
-  <div><b>${esc(p.rationale||"")}</b></div>
+  <div class="verdict">${av(a.symbol,0,a.image)}<span class="big num">${num(a.score,0)}<small class="dim" style="font-size:14px;font-weight:500"> /100</small></span><span class="tag ${esc(a.classification)}">${CLS[a.classification]||esc(a.classification)}</span>${decTag(a.decision,p.outcome,p.outcome_text)}</div>
+  <div><b>${esc(p.rationale||"")}</b></div>${a.decision==="ENTER"&&p.outcome!=="bought"?`<div class="banner">${esc(p.outcome_text||"The bot wanted to buy this coin, but no buy was recorded. The Activity tab shows the reason.")}</div>`:""}
   <dl class="kv"><dt>How it was found</dt><dd>${esc(VIA[a.via]||a.via)}</dd><dt>Coin address</dt><dd style="font-size:12.5px">${esc(a.mint)}</dd>
   <dt>Prediction</dt><dd>${a.ml_prob==null?"None yet. The bot is only using its fixed rules until it has learned from enough results":num(a.ml_prob*100,0)+"% chance of reaching the profit target before the loss limit, based on past results"}</dd>
   <dt>Data available</dt><dd>${num(a.coverage,0)} of the 100 points could be checked with real data</dd></dl>
