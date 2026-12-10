@@ -54,6 +54,7 @@ class Token:
         self.risks = kw.get("risks", [])
         self.holders = kw.get("holders", 2500)
         self.trend = kw.get("trend", "up")
+        self.trades = kw.get("trades")          # None = ordinary, varied trades
         self.no_report = kw.get("no_report", False)
         self.listed = True
 
@@ -164,6 +165,12 @@ class World:
                          "relationships": {"base_token": {"data": {"id": f"solana_{t.mint}"}}, "quote_token": {"data": {"id": f"solana_{SOL_MINT}"}}}}
                         for t in self.tokens.values() if t.listed and getattr(t, "in_new_pools", True)] if url.endswith("/new_pools") else []
                 return 200, {"data": data}, {}
+            if url.endswith("/trades"):
+                t = next((t for t in self.tokens.values() if t.pool == url.split("/pools/")[1].split("/")[0]), None)
+                rows = (t.trades if t and t.trades is not None else
+                        [("buy" if i % 3 else "sell", 20.0 + (i * 37) % 180) for i in range(200)])
+                return 200, {"data": [{"attributes": {"kind": k, "volume_in_usd": str(u), "tx_from_address": f"W{i % 70}"}}
+                                      for i, (k, u) in enumerate(rows)]}, {}
             if "/ohlcv/" in url:
                 pool = url.split("/pools/")[1].split("/")[0]
                 t = next((t for t in self.tokens.values() if t.pool == pool), None)

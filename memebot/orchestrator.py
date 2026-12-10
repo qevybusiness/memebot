@@ -25,6 +25,7 @@ from .config import LIVE_CONFIRM_PHRASE, Cfg, Secrets, live_allowed
 from .db import Database
 from .engines import strategy
 from .engines.execution import LiveExecutor, PaperExecutor
+from .engines import chart_check
 from .engines.ml import MLEngine, label_evaluations
 from .engines.risk import Portfolio, RiskManager
 from .engines.scoring import ScoringEngine, SocialEngine, features
@@ -358,6 +359,12 @@ class Engine:
             pass
         return frames
 
+    def _robot_trades(self, snap: TokenSnapshot) -> str | None:
+        try:
+            return chart_check.robot_trades(self.gecko.trades(snap.pair_address))
+        except ProviderError:
+            return None                          # feed busy: this one check is skipped, the others still apply
+
     # ------------------------------------------------------------------ evaluation pipeline
     def evaluate(self, snap: TokenSnapshot, via: str) -> dict[str, Any]:
         now = time.time()
@@ -376,6 +383,10 @@ class Engine:
         soc: dict[str, Any] = {"status": UNAVAILABLE, "reasons": ["not checked"], "notes": []}
         if sec.verdict != "REJECT":
             frames = self.candles(snap.pair_address, snap.age_min(), mint=snap.mint)
+            fake = chart_check.check(snap, frames)
+            if fake:                             # a chart drawn by a robot is treated like any other failed scam check
+                sec.critical.extend(fake)
+                sec.verdict = "REJECT"
             ta = analyse(frames)
             if frames.get("source") == "own":
                 ta["estimated"] = True          # shown as a rough estimate; see own_candles()
@@ -388,6 +399,15 @@ class Engine:
         ml_prob = self.ml.predict(feats)      # None unless a human has activated a model
         if ml_prob is not None:
             decision = strategy.evaluate_entry(self.cfg, snap, score, sec, ta, sm, soc, ml_prob=ml_prob, **ctx)
+        if decision.action == "ENTER":
+            # Last look before buying: the coin's individual trades. Only done for coins the bot is
+            # about to buy, because the trade feed allows very few requests.
+            fake = self._robot_trades(snap)
+            if fake:
+                sec.critical.append(fake)
+                sec.verdict = "REJECT"
+                score = self.scorer.score(snap, sec, ta, sm, soc, self.market)
+                decision = strategy.evaluate_entry(self.cfg, snap, score, sec, ta, sm, soc, ml_prob=ml_prob, **ctx)
         ta_small = {k: v for k, v in ta.items() if k != "timeframes"}
         ta_small["timeframes"] = {tf: {k: r[k] for k in ("vote", "rsi", "atr_pct", "adx", "breakout", "bars")}
                                   for tf, r in (ta.get("timeframes") or {}).items()}

@@ -75,6 +75,10 @@ class GeckoTerminal:
                 best = hit
         return [] if best is None or best[1].empty else [float(v) for v in best[1]["close"].tail(last)]
 
+    def trades(self, pool: str) -> list[dict[str, Any]]:
+        """The pool's most recent trades (up to 300), newest first: kind buy/sell, size in dollars, wallet."""
+        return clean_trades(self.http.get(f"/networks/solana/pools/{pool}/trades"))
+
     def ohlcv(self, pool: str, timeframe: str = "minute", aggregate: int = 1, limit: int = 500) -> pd.DataFrame:
         """Candles oldest-first: columns ts, open, high, low, close, volume (USD)."""
         key = (pool, timeframe, aggregate, limit)
@@ -93,6 +97,16 @@ class GeckoTerminal:
             for k in sorted(self._cache, key=lambda k: self._cache[k][0])[:200]:
                 self._cache.pop(k, None)
         return df.copy()
+
+
+def clean_trades(data: Any) -> list[dict[str, Any]]:
+    out = []
+    for t in (data.get("data") if isinstance(data, dict) else None) or []:
+        a = t.get("attributes") if isinstance(t, dict) else None
+        usd = fnum(a.get("volume_in_usd")) if isinstance(a, dict) else None
+        if usd is not None and usd >= 0 and a.get("kind") in ("buy", "sell"):
+            out.append({"kind": a["kind"], "usd": usd, "wallet": str(a.get("tx_from_address") or "")})
+    return out
 
 
 def clean_candles(rows: Any) -> pd.DataFrame:

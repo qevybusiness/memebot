@@ -847,3 +847,33 @@ def test_market_cap_is_shown_on_buy_sell_and_held_coin_messages():
     assert e.mc_at(t.mint, pos["entry_price_sol"]) > 0
     assert "MC: $" in e.on_command("/holding")
     assert json.loads(_http(create_app(e), "GET", "/api/state")[2])["positions"][0]["mc_buy"] > 0
+
+# ----------------------------------------------------------------------------- fake (robot-made) charts
+def test_staircase_charts_and_robot_trading_are_recognised_but_normal_ones_are_not():
+    import random
+    from memebot.engines import chart_check as cc
+    rng = random.Random(7)
+    stairs = [1.0]
+    while len(stairs) < 90:
+        for _ in range(rng.randint(4, 9)):
+            stairs.append(stairs[-1] * (1 + 0.004 * rng.uniform(0.8, 1.2)))
+        stairs.append(stairs[-1] * (1 - rng.uniform(0.02, 0.05)))
+    assert "staircase" in cc.staircase(stairs)
+    normal = [1.0]
+    for _ in range(90):
+        normal.append(normal[-1] * (1 + 0.004 + rng.gauss(0, 0.01 * rng.expovariate(1))))
+    assert cc.staircase(normal) is None and cc.staircase(stairs[:10]) is None       # too short to judge
+    dust = [{"usd": 2.0 + i % 3} for i in range(180)] + [{"usd": 291.0}] * 20      # what the real case looked like
+    assert "tiny" in cc.robot_trades(dust)
+    assert "repeated" in cc.robot_trades([{"usd": 20.0 + i % 25} for i in range(150)] + [{"usd": 291.0}] * 8)
+    assert cc.robot_trades([{"usd": 20.0 + (i * 37) % 180} for i in range(200)]) is None
+    assert cc.lopsided(4571, 1444, -31.0) and not cc.lopsided(4571, 1444, 60.0) and not cc.lopsided(549, 425, -16.0)
+
+
+def test_a_coin_traded_by_a_robot_is_not_bought():
+    w = World()
+    t = w.add(1, trades=[("buy", 2.0 + i % 3) for i in range(200)])
+    e = make_engine(w)
+    r = e.scan_cycle()[0]
+    assert r["decision"].action == "REJECT" and not e.portfolio.open_positions()
+    assert any("Fake-looking trading" in c for c in r["sec"].critical)
